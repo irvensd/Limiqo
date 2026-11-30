@@ -13,6 +13,7 @@ export type Task = {
   projectId: string | null;
   goalId: string | null;
   done: boolean;
+  completedAt?: string | null;
   today: boolean;
   order: number;
 };
@@ -52,6 +53,7 @@ export type AppState = {
   ideas: Idea[];
   goals: Goal[];
   areas: string[];
+  hiddenAreas: string[];
   review: {
     clearedInbox: boolean;
     choseTomorrow: boolean;
@@ -59,10 +61,11 @@ export type AppState = {
   };
 };
 
-export function createSeed(name = ""): AppState {
+export function createSeed(name = "", now = new Date()): AppState {
   return {
-    user: { name, quarantineDays: 14, onboarded: false, dayKey: localDateKey() },
+    user: { name, quarantineDays: 14, onboarded: false, dayKey: localDateKey(now) },
     areas: [...DEFAULT_AREAS],
+    hiddenAreas: [],
     tasks: [],
     projects: [],
     ideas: [],

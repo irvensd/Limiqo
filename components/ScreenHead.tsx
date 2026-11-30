@@ -1,16 +1,26 @@
-import { StyleSheet, View } from "react-native";
-import CloudLine from "@/components/CloudLine";
+import { Link, type Href } from "expo-router";
+import { ArrowLeft } from "phosphor-react-native";
+import { Pressable, StyleSheet, View } from "react-native";
+import StorageNotice from "@/components/StorageNotice";
 import SettingsButton from "@/components/SettingsButton";
+import { colors } from "@/constants/theme";
 import { Kicker } from "@/components/Type";
 
-export default function ScreenHead({ kicker }: { kicker: string }) {
+export default function ScreenHead({ kicker, parent }: { kicker: string; parent?: Href }) {
   return (
     <View style={styles.block}>
       <View style={styles.top}>
-        <Kicker style={styles.kicker}>{kicker}</Kicker>
+        {parent ? (
+          <Link href={parent} asChild>
+            <Pressable style={styles.parent}>
+              <ArrowLeft size={15} color={colors.mutedForeground} />
+              <Kicker style={styles.kicker}>{kicker}</Kicker>
+            </Pressable>
+          </Link>
+        ) : <Kicker style={styles.kicker}>{kicker}</Kicker>}
         <SettingsButton />
       </View>
-      <CloudLine />
+      <StorageNotice />
     </View>
   );
 }
@@ -24,6 +34,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
+  parent: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
   kicker: {
     flex: 1,
     marginBottom: 0,

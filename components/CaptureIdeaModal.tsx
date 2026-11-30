@@ -5,6 +5,7 @@ import { fieldStyles, SheetActions } from "@/components/fields";
 import FormModal from "@/components/FormModal";
 import { colors } from "@/constants/theme";
 import type { Area, Idea } from "@/lib/data";
+import { ideaQuarantineHint } from "@/lib/helpers";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
@@ -12,12 +13,14 @@ export default function CaptureIdeaModal({
   open,
   onClose,
   idea,
+  defaultArea,
 }: {
   open: boolean;
   onClose: () => void;
+  defaultArea?: string;
   idea?: Idea | null;
 }) {
-  const { dispatch } = useStore();
+  const { state, dispatch } = useStore();
   const { say } = useUI();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -29,23 +32,21 @@ export default function CaptureIdeaModal({
     if (!open) return;
     setTitle(idea?.title ?? "");
     setDescription(idea?.description ?? "");
-    setArea(idea?.area ?? "Life");
+    setArea(idea?.area ?? defaultArea ?? "Life");
     setNeedName(false);
-  }, [open, idea]);
+  }, [open, idea, defaultArea]);
 
-  function submit() {
+  async function submit() {
     if (!title.trim()) {
       setNeedName(true);
       return;
     }
     setNeedName(false);
-    if (idea) {
-      dispatch({ type: "edit-idea", id: idea.id, title, description, area });
-      say("Saved.");
-    } else {
-      dispatch({ type: "create-idea", title, description, area });
-      say("Idea quarantined.");
-    }
+    const saved = await dispatch(idea
+      ? { type: "edit-idea", id: idea.id, title, description, area }
+      : { type: "create-idea", title, description, area });
+    if (!saved) return;
+    say(idea ? "Saved." : "Idea saved to Idea Quarantine.");
     setTitle("");
     setDescription("");
     setArea("Life");
@@ -83,9 +84,7 @@ export default function CaptureIdeaModal({
       <Text style={fieldStyles.label}>Area</Text>
       <AreaChips value={area} onChange={setArea} />
       {editing ? null : (
-        <Text style={fieldStyles.hint}>
-          It sits for fourteen days. You can still decide anytime.
-        </Text>
+        <Text style={fieldStyles.hint}>{ideaQuarantineHint(state.user.quarantineDays)}</Text>
       )}
       <SheetActions
         confirmLabel={editing ? "Save" : "Quarantine it"}

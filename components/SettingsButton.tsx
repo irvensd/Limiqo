@@ -7,10 +7,8 @@ function fromLabel(segments: readonly string[]) {
   if (segments[0] === "project") return "Project";
   const tabs = segments.indexOf("(tabs)");
   const tab = tabs >= 0 ? segments[tabs + 1] : segments[0];
-  if (tab === "goals") return "Goals";
-  if (tab === "projects") return "Projects";
-  if (tab === "ideas") return "Ideas";
-  return "Today";
+  const names = { plan: "Plan", capture: "Capture", life: "Life", review: "Review" };
+  return names[tab as keyof typeof names] ?? "Today";
 }
 
 export default function SettingsButton() {
@@ -25,6 +23,7 @@ export default function SettingsButton() {
         })
       }
       hitSlop={12}
+      accessibilityRole="button"
       accessibilityLabel="Settings"
       style={styles.button}
     >

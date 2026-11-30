@@ -1,21 +1,18 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import BackLink from "@/components/BackLink";
 import { Wordmark } from "@/components/Brand";
-import CloudLine from "@/components/CloudLine";
+import StorageNotice from "@/components/StorageNotice";
 import ConfirmSheet from "@/components/ConfirmSheet";
-import WeeklyReview from "@/components/WeeklyReview";
-import { Kicker, SectionLabel, Subtitle, Title } from "@/components/Type";
+import { Kicker, Subtitle, Title } from "@/components/Type";
 import { colors, fonts } from "@/constants/theme";
-import { useAuth } from "@/lib/auth";
-import { getSupabase } from "@/lib/supabase";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
 export default function SettingsScreen() {
-  const { session, signOut } = useAuth();
+  const router = useRouter();
   const { state, dispatch } = useStore();
   const { say } = useUI();
   const { from } = useLocalSearchParams<{ from?: string }>();
@@ -23,10 +20,10 @@ export default function SettingsScreen() {
   const [name, setName] = useState(state.user.name);
   const [clearOpen, setClearOpen] = useState(false);
   const [needName, setNeedName] = useState(false);
-  const nameRef = useRef<TextInput>(null);
-  const email = session?.user.email ?? "";
+  const nameRef = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => setName(state.user.name), [state.user.name]);
 
-  function saveName() {
+  async function saveName() {
     const next = name.trim();
     nameRef.current?.blur();
     Keyboard.dismiss();
@@ -36,9 +33,7 @@ export default function SettingsScreen() {
     }
     setNeedName(false);
     setName(next);
-    dispatch({ type: "set-name", name: next });
-    getSupabase().auth.updateUser({ data: { name: next } });
-    say("Saved.");
+    if (await dispatch({ type: "set-name", name: next })) say("Saved.");
   }
 
   return (
@@ -55,26 +50,9 @@ export default function SettingsScreen() {
         </View>
         <Kicker>Quiet controls</Kicker>
         <Title>Settings</Title>
-        <Subtitle>Look back, then keep the workspace small.</Subtitle>
+        <Subtitle>Manage your profile and planner data.</Subtitle>
 
-        <View style={styles.account}>
-          <SectionLabel>Account</SectionLabel>
-          <Text style={styles.email}>{email || "Signed in"}</Text>
-          <Pressable
-            onPress={() => {
-              signOut();
-            }}
-            style={styles.signOut}
-          >
-            <Text style={styles.signOutText}>Sign out</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.cloud}>
-          <SectionLabel>Cloud</SectionLabel>
-          <CloudLine always />
-        </View>
-
+        <StorageNotice />
         <View style={styles.rule} />
         <Text style={styles.label}>What should we call you?</Text>
         <View style={styles.row}>
@@ -99,31 +77,28 @@ export default function SettingsScreen() {
         </View>
         {needName ? <Text style={styles.nameHint}>Name it first.</Text> : null}
 
-        <View style={styles.reviewHead}>
-          <SectionLabel>Weekly review</SectionLabel>
-        </View>
-        <Text style={styles.reviewLead}>Ten quiet minutes. Then you already know what matters.</Text>
-        <WeeklyReview />
-
         <View style={styles.rule} />
         <Text style={styles.blockTitle}>On this device</Text>
         <Text style={styles.blockNote}>
-          Lists live on this phone. When the cloud is working, they also save to your account.
+          Your planner is saved on this device.
         </Text>
-        <Pressable onPress={() => setClearOpen(true)}>
-          <Text style={styles.reset}>Clear everything</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push("/data")}>
+          <Text style={styles.backup}>Import or back up lists</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={() => setClearOpen(true)}>
+          <Text style={styles.reset}>Clear planner on this device</Text>
         </Pressable>
       </ScrollView>
       <ConfirmSheet
         open={clearOpen}
         kicker="Settings"
-        heading="Erase everything?"
-        body="Today, goals, projects, and ideas on this phone go. Your account stays. This cannot be undone."
+        heading="Clear this planner?"
+        body="This clears your current lists and the backup saved by the last import. Export a backup first if you want a copy."
         confirmLabel="Erase"
         destructive
         onClose={() => setClearOpen(false)}
-        onConfirm={() => {
-          dispatch({ type: "reset" });
+        onConfirm={async () => {
+          if (!await dispatch({ type: "reset" })) return;
           setClearOpen(false);
           say("Cleared.");
         }}
@@ -142,34 +117,6 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   back: { marginBottom: 0 },
-  account: { marginTop: 32, gap: 10 },
-  email: {
-    color: colors.foreground,
-    fontSize: 16,
-    fontFamily: fonts.medium,
-  },
-  signOut: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    marginTop: 4,
-  },
-  signOutText: {
-    color: colors.foreground,
-    fontFamily: fonts.medium,
-    fontSize: 14,
-  },
-  cloud: { marginTop: 36, gap: 6 },
-  reviewHead: { marginTop: 36, marginBottom: 10 },
-  reviewLead: {
-    color: colors.mutedForeground,
-    fontSize: 14,
-    fontFamily: fonts.regular,
-    marginBottom: 8,
-  },
   label: {
     color: colors.mutedForeground,
     fontSize: 12,
@@ -216,5 +163,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     marginBottom: 18,
   },
+  backup: { color: colors.primary, fontSize: 14, fontFamily: fonts.medium, marginBottom: 18 },
   reset: { color: colors.mutedForeground, fontSize: 14, fontFamily: fonts.regular },
 });

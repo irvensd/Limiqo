@@ -56,21 +56,21 @@ export default function TodayTask({
     transform: [{ scale: press.value * bounce.value }],
     backgroundColor: interpolateColor(progress.value, [0, 1], ["transparent", colors.primary]),
     borderColor: interpolateColor(progress.value, [0, 1], ["rgba(150,157,148,0.7)", colors.primary]),
-  }));
+  }), [press, bounce, progress]);
 
   const checkStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
     transform: [{ scale: 0.55 + progress.value * 0.45 }],
-  }));
+  }), [progress]);
 
   const titleStyle = useAnimatedStyle(() => ({
     color: interpolateColor(progress.value, [0, 1], [colors.foreground, colors.mutedForeground]),
     opacity: 1 - progress.value * 0.12,
-  }));
+  }), [progress]);
 
   const numberStyle = useAnimatedStyle(() => ({
     opacity: 0.8 - progress.value * 0.25,
-  }));
+  }), [progress]);
 
   return (
     <View style={styles.row}>

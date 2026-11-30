@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "module": "Node16",
+    "target": "ES2022",
+    "strict": true,
+    "types": [],
+    "rootDir": "lib",
+    "outDir": ".test-build"
+  },
+  "include": [
+    "lib/planner.ts",
+    "lib/persistence/backup.ts",
+    "lib/persistence/sqlite.ts"
+  ]
+}

@@ -71,7 +71,17 @@ export function daysRemaining(capturedAt: string, quarantineDays = 14, now = new
   return Math.round((due.getTime() - today.getTime()) / 86_400_000);
 }
 
+export function ideaQuarantineHint(days: number) {
+  const timing = days === 0
+    ? "Review it whenever you’re ready."
+    : `It will be marked ready to review in ${days} ${days === 1 ? "day" : "days"}. You can review it sooner.`;
+  return `Idea Quarantine saves ideas for later. ${timing}`;
+}
+
 export function uid(prefix: string) {
-  return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
+  if (typeof globalThis.crypto?.randomUUID === "function") {
+    return `${prefix}-${globalThis.crypto.randomUUID()}`;
+  }
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 }
 

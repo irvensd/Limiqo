@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -24,6 +25,8 @@ function matches(idea: Idea, tab: (typeof tabs)[number]) {
 export default function IdeasScreen() {
   const { state, dispatch, now } = useStore();
   const { openIdea, say } = useUI();
+  const { area: requestedArea } = useLocalSearchParams<{ area?: string }>();
+  const area = requestedArea && state.areas.includes(requestedArea) ? requestedArea : undefined;
   const [tab, setTab] = useState<(typeof tabs)[number]>("Overview");
   const [editing, setEditing] = useState<Idea | null>(null);
   const [pending, setPending] = useState<{
@@ -31,19 +34,19 @@ export default function IdeasScreen() {
     action: "promote" | "archive" | "delete";
   } | null>(null);
   const visible = useMemo(
-    () => state.ideas.filter((idea) => matches(idea, tab)),
-    [state.ideas, tab],
+    () => state.ideas.filter((idea) => (!area || idea.area === area) && matches(idea, tab)),
+    [state.ideas, tab, area],
   );
 
-  function confirmPending() {
+  async function confirmPending() {
     if (!pending) return;
-    if (pending.action === "promote") {
-      dispatch({ type: "promote-idea", id: pending.idea.id });
-    } else if (pending.action === "archive") {
-      dispatch({ type: "set-idea-status", id: pending.idea.id, status: "archived" });
-    } else {
-      dispatch({ type: "delete-idea", id: pending.idea.id });
-    }
+    const id = pending.idea.id;
+    const saved = await dispatch(pending.action === "promote"
+      ? { type: "promote-idea", id }
+      : pending.action === "archive"
+        ? { type: "set-idea-status", id, status: "archived" }
+        : { type: "delete-idea", id });
+    if (!saved) return;
     setPending(null);
     if (pending.action === "delete") say("Deleted.");
   }
@@ -51,15 +54,15 @@ export default function IdeasScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHead kicker="Space before commitment" />
-        <Title>Idea Quarantine</Title>
+        <ScreenHead kicker="Capture" parent={{ pathname: "/(tabs)/capture", params: area ? { area } : undefined }} />
+        <Title>{area ? `Idea Quarantine · ${area}` : "Idea Quarantine"}</Title>
         <Subtitle>Good ideas do not have to become commitments.</Subtitle>
         <View style={styles.rules}>
           <Text style={styles.rule}>
-            Fourteen days of sitting still. That is the wait, not a lock. You can decide sooner.
+            {state.user.quarantineDays} days to let an idea sit. You can decide sooner.
           </Text>
         </View>
-        <PrimaryButton label="Capture idea" onPress={openIdea} />
+        <PrimaryButton label="Capture idea" onPress={() => openIdea(area)} />
 
         <View style={styles.tabs}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>

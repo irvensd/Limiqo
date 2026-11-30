@@ -12,6 +12,7 @@ export default function ActionChip({
 }) {
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,

@@ -1,12 +1,16 @@
-import { Lightbulb, Stack, SunDim, Target } from "phosphor-react-native";
-import { Tabs } from "expo-router";
+import { ListChecks, ClipboardText, PlusCircle, SquaresFour, SunDim } from "phosphor-react-native";
+import { Redirect, Tabs } from "expo-router";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, floatingTab, fonts } from "@/constants/theme";
+import { useStore } from "@/lib/store";
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const { state } = useStore();
   const bottom = Math.max(insets.bottom, 12) + floatingTab.bottomGap;
+
+  if (!state.user.onboarded) return <Redirect href="/" />;
 
   return (
     <Tabs
@@ -58,29 +62,38 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="goals"
+        name="plan"
         options={{
-          title: "Goals",
+          title: "Plan",
           tabBarIcon: ({ color, focused }) => (
-            <Target size={22} color={String(color)} weight={focused ? "fill" : "regular"} />
+            <ListChecks size={22} color={String(color)} weight={focused ? "fill" : "regular"} />
           ),
         }}
       />
       <Tabs.Screen
-        name="projects"
+        name="capture"
         options={{
-          title: "Projects",
+          title: "Capture",
           tabBarIcon: ({ color, focused }) => (
-            <Stack size={22} color={String(color)} weight={focused ? "fill" : "regular"} />
+            <PlusCircle size={23} color={String(color)} weight={focused ? "fill" : "regular"} />
           ),
         }}
       />
       <Tabs.Screen
-        name="ideas"
+        name="life"
         options={{
-          title: "Ideas",
+          title: "Life",
           tabBarIcon: ({ color, focused }) => (
-            <Lightbulb size={22} color={String(color)} weight={focused ? "fill" : "regular"} />
+            <SquaresFour size={22} color={String(color)} weight={focused ? "fill" : "regular"} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="review"
+        options={{
+          title: "Review",
+          tabBarIcon: ({ color, focused }) => (
+            <ClipboardText size={22} color={String(color)} weight={focused ? "fill" : "regular"} />
           ),
         }}
       />

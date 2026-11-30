@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowUpRight } from "phosphor-react-native";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import AreaDot from "@/components/AreaDot";
 import ConfirmSheet from "@/components/ConfirmSheet";
 import CreateGoalModal from "@/components/CreateGoalModal";
@@ -23,10 +23,12 @@ import { useUI } from "@/lib/ui";
 export default function GoalsScreen() {
   const { state, dispatch } = useStore();
   const { openGoal, say } = useUI();
+  const { area: requestedArea } = useLocalSearchParams<{ area?: string }>();
+  const area = requestedArea && state.areas.includes(requestedArea) ? requestedArea : undefined;
   const router = useRouter();
   const todayFull = todayIsFull(state.tasks);
-  const holding = state.goals.filter((goal) => goal.status === "active");
-  const closed = state.goals.filter((goal) => goal.status !== "active");
+  const holding = state.goals.filter((goal) => (!area || goal.area === area) && goal.status === "active");
+  const closed = state.goals.filter((goal) => (!area || goal.area === area) && goal.status !== "active");
   const [pending, setPending] = useState<
     | { kind: "status"; goal: Goal; status: Exclude<GoalStatus, "active"> }
     | { kind: "delete"; goal: Goal }
@@ -80,8 +82,8 @@ export default function GoalsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHead kicker="Hold the line" />
-        <Title>Goals</Title>
+        <ScreenHead kicker="Plan" parent={{ pathname: "/(tabs)/plan", params: area ? { area } : undefined }} />
+        <Title>{area ? `Goals · ${area}` : "Goals"}</Title>
         <Subtitle>Aims you hold on purpose. Not a schedule.</Subtitle>
         <View style={styles.rules}>
           <Text style={styles.rule}>No deadline. You decide when it ends — mark it reached, or let it go. That door does not open again.</Text>
@@ -89,7 +91,7 @@ export default function GoalsScreen() {
             It does not show up every day. Use Add to Today when you want one step on the Today tab.
           </Text>
         </View>
-        <PrimaryButton label="Add a goal" onPress={openGoal} />
+        <PrimaryButton label="Add a goal" onPress={() => openGoal(area)} />
         {holding.length === 0 ? (
           <Text style={styles.empty}>No goals yet. Add one when you know what you are aiming at.</Text>
         ) : null}
@@ -194,15 +196,15 @@ export default function GoalsScreen() {
         open={Boolean(swapFor)}
         incomingTitle={swapFor?.step ?? swapFor?.goal.title ?? ""}
         onClose={() => setSwapFor(null)}
-        onChoose={(outId) => {
+        onChoose={async (outId) => {
           if (!swapFor) return;
-          dispatch({
+          if (!await dispatch({
             type: "swap-today-task",
             outId,
             ...(swapFor.inId
               ? { inId: swapFor.inId }
               : { goalId: swapFor.goal.id, step: swapFor.step }),
-          });
+          })) return;
           setSwapFor(null);
         }}
       />
@@ -251,9 +253,9 @@ export default function GoalsScreen() {
         confirmLabel={pending?.kind === "status" && pending.status === "reached" ? "Mark reached" : "Let go"}
         destructive={pending?.kind === "status" && pending.status === "released"}
         onClose={() => setPending(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (pending?.kind !== "status") return;
-          dispatch({ type: "set-goal-status", id: pending.goal.id, status: pending.status });
+          if (!await dispatch({ type: "set-goal-status", id: pending.goal.id, status: pending.status })) return;
           setPending(null);
         }}
       />
@@ -265,9 +267,9 @@ export default function GoalsScreen() {
         confirmLabel="Delete"
         destructive
         onClose={() => setPending(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (pending?.kind !== "delete") return;
-          dispatch({ type: "delete-goal", id: pending.goal.id });
+          if (!await dispatch({ type: "delete-goal", id: pending.goal.id })) return;
           setPending(null);
           say("Deleted.");
         }}

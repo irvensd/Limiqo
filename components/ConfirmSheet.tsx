@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import FormModal from "@/components/FormModal";
 import { colors, fonts } from "@/constants/theme";
@@ -19,8 +20,9 @@ export default function ConfirmSheet({
   confirmLabel: string;
   destructive?: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
 }) {
+  const [busy, setBusy] = useState(false);
   return (
     <FormModal open={open} title={kicker} heading={heading} onClose={onClose}>
       <Text style={styles.body}>{body}</Text>
@@ -29,7 +31,16 @@ export default function ConfirmSheet({
           <Text style={styles.cancelText}>Not yet</Text>
         </Pressable>
         <Pressable
-          onPress={onConfirm}
+          accessibilityRole="button"
+          disabled={busy}
+          onPress={async () => {
+            setBusy(true);
+            try {
+              await onConfirm();
+            } finally {
+              setBusy(false);
+            }
+          }}
           style={[styles.confirm, destructive && styles.confirmQuiet]}
         >
           <Text style={[styles.confirmText, destructive && styles.confirmQuietText]}>

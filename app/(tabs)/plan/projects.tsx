@@ -2,7 +2,7 @@ import { ArrowUpRight } from "phosphor-react-native";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import AreaDot from "@/components/AreaDot";
 import ConfirmSheet from "@/components/ConfirmSheet";
 import CreateProjectModal from "@/components/CreateProjectModal";
@@ -27,23 +27,25 @@ function matches(project: Project, tab: (typeof tabs)[number]) {
 export default function ProjectsScreen() {
   const { state, dispatch } = useStore();
   const { openProject, say } = useUI();
+  const { area: requestedArea } = useLocalSearchParams<{ area?: string }>();
+  const area = requestedArea && state.areas.includes(requestedArea) ? requestedArea : undefined;
   const router = useRouter();
   const [tab, setTab] = useState<(typeof tabs)[number]>("Overview");
   const [pending, setPending] = useState<Project | null>(null);
   const [editing, setEditing] = useState<Project | null>(null);
   const visible = useMemo(
-    () => state.projects.filter((project) => matches(project, tab)),
-    [state.projects, tab],
+    () => state.projects.filter((project) => (!area || project.area === area) && matches(project, tab)),
+    [state.projects, tab, area],
   );
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHead kicker="Less, but better" />
-        <Title>Projects</Title>
+        <ScreenHead kicker="Plan" parent={{ pathname: "/(tabs)/plan", params: area ? { area } : undefined }} />
+        <Title>{area ? `Projects · ${area}` : "Projects"}</Title>
         <Subtitle>Create as many as you hold. The three that matter are the ones you put on Today.</Subtitle>
         <View style={{ height: 22 }} />
-        <PrimaryButton label="Create project" onPress={openProject} />
+        <PrimaryButton label="Create project" onPress={() => openProject(area)} />
 
         <View style={styles.tabs}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabRow}>
@@ -119,9 +121,9 @@ export default function ProjectsScreen() {
         confirmLabel="Delete"
         destructive
         onClose={() => setPending(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!pending) return;
-          dispatch({ type: "delete-project", id: pending.id });
+          if (!await dispatch({ type: "delete-project", id: pending.id })) return;
           setPending(null);
           say("Deleted.");
         }}

@@ -14,11 +14,23 @@ export default function SwapTodaySheet({
   onClose: () => void;
   onChoose: (outId: string) => void;
 }) {
+  return (
+    <FormModal open={open} title="Today’s three" heading="Swap onto Today" onClose={onClose}>
+      <SwapTodayChoices incomingTitle={incomingTitle} onCancel={onClose} onChoose={onChoose} />
+    </FormModal>
+  );
+}
+
+export function SwapTodayChoices({ incomingTitle, onCancel, onChoose }: {
+  incomingTitle: string;
+  onCancel: () => void;
+  onChoose: (outId: string) => void;
+}) {
   const { state } = useStore();
   const todaySlots = state.tasks.filter((task) => task.today && !task.done).sort((a, b) => a.order - b.order);
 
   return (
-    <FormModal open={open} title="Today’s three" heading="Swap onto Today" onClose={onClose}>
+    <>
       <Text style={styles.body}>
         Pick an unfinished step to move to Up next. “{incomingTitle}” takes its place.
       </Text>
@@ -27,10 +39,10 @@ export default function SwapTodaySheet({
           <Text style={styles.title}>{task.title}</Text>
         </Pressable>
       ))}
-      <Pressable onPress={onClose} style={styles.cancel}>
+      <Pressable accessibilityRole="button" onPress={onCancel} style={styles.cancel}>
         <Text style={styles.quiet}>Cancel</Text>
       </Pressable>
-    </FormModal>
+    </>
   );
 }
 

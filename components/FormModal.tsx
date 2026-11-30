@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import StorageNotice from "@/components/StorageNotice";
 import { colors, floatingTab, fonts } from "@/constants/theme";
 
 export default function FormModal({
@@ -86,6 +87,7 @@ export default function FormModal({
               bounces={false}
             >
               {children}
+              <StorageNotice />
             </ScrollView>
           </View>
         </View>

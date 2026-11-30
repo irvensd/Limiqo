@@ -27,15 +27,15 @@ export default function TodaySlotSheet({
   const open = Boolean(task);
   const empty = waiting.length === 0;
 
-  function save() {
+  async function save() {
     if (!task || !title.trim()) return;
-    dispatch({ type: "edit-today-task", id: task.id, title });
+    if (!await dispatch({ type: "edit-today-task", id: task.id, title })) return;
     onClose();
   }
 
-  function park() {
+  async function park() {
     if (!task) return;
-    dispatch({ type: "park-today-task", id: task.id });
+    if (!await dispatch({ type: "park-today-task", id: task.id })) return;
     onClose();
   }
 
@@ -72,8 +72,8 @@ export default function TodaySlotSheet({
             {waiting.map((item) => (
               <Pressable
                 key={item.id}
-                onPress={() => {
-                  dispatch({ type: "swap-today-task", outId: task.id, inId: item.id });
+                onPress={async () => {
+                  if (!await dispatch({ type: "swap-today-task", outId: task.id, inId: item.id })) return;
                   onClose();
                 }}
                 style={styles.option}

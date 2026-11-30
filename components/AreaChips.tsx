@@ -18,12 +18,12 @@ export default function AreaChips({
   const [remove, setRemove] = useState<string | null>(null);
   const fallback = state.areas.find((area) => area !== remove) ?? state.areas[0];
 
-  function addArea() {
+  async function addArea() {
     const name = draft.trim();
     if (!name) return;
     const match = state.areas.find((area) => area.toLowerCase() === name.toLowerCase());
     const next = match ?? name;
-    if (!match) dispatch({ type: "add-area", name: next });
+    if (!match && !await dispatch({ type: "add-area", name: next })) return;
     onChange(next);
     setDraft("");
     setAdding(false);
@@ -87,9 +87,9 @@ export default function AreaChips({
         confirmLabel="Delete"
         destructive
         onClose={() => setRemove(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!remove) return;
-          dispatch({ type: "delete-area", name: remove });
+          if (!await dispatch({ type: "delete-area", name: remove })) return;
           if (value === remove) onChange(fallback);
           setRemove(null);
         }}

@@ -39,3 +39,12 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Local testing
+.test-build/
+__pycache__/
+
+# Keep private environment files out of Git.
+.env
+.env.*
+!.env.example

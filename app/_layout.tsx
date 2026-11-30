@@ -13,17 +13,15 @@ import { useEffect, type ReactNode } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
-import AuthScreen from "@/components/AuthScreen";
 import { Wordmark } from "@/components/Brand";
 import CaptureIdeaModal from "@/components/CaptureIdeaModal";
 import CreateGoalModal from "@/components/CreateGoalModal";
 import CreateProjectModal from "@/components/CreateProjectModal";
 import QuietNotice from "@/components/QuietNotice";
+import PrimaryButton from "@/components/PrimaryButton";
 import { Subtitle, Title } from "@/components/Type";
 import { colors } from "@/constants/theme";
-import { AuthProvider, useAuth } from "@/lib/auth";
 import { StoreProvider, useStore } from "@/lib/store";
-import { isSupabaseConfigured } from "@/lib/supabase";
 import { UIProvider, useUI } from "@/lib/ui";
 
 export { ErrorBoundary } from "expo-router";
@@ -64,86 +62,57 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.background }}>
       <ThemeProvider value={theme}>
         <StatusBar style="light" />
-        {isSupabaseConfigured ? (
-          <AuthProvider>
-            <AuthGate />
-          </AuthProvider>
-        ) : (
-          <RevealSplash>
-            <SafeAreaView style={styles.setupScreen}>
-              <ScrollView contentContainerStyle={styles.setupContent}>
-                <Wordmark width={156} style={styles.setupWordmark} />
-                <Title>Setup required.</Title>
-                <Subtitle>
-                  Limiqo needs a Supabase project URL and publishable key. For local development, copy .env.example to .env.local, fill in both values, then restart Expo.
-                </Subtitle>
-              </ScrollView>
-            </SafeAreaView>
-          </RevealSplash>
-        )}
+        <StoreProvider>
+          <UIProvider>
+            <StoreGate>
+              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+                <Stack.Screen name="index" />
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="reset-password" />
+                <Stack.Screen name="project/[id]" />
+                <Stack.Screen name="settings" />
+                <Stack.Screen name="data" />
+              </Stack>
+              <Modals />
+              <QuietNotice />
+            </StoreGate>
+          </UIProvider>
+        </StoreProvider>
       </ThemeProvider>
     </GestureHandlerRootView>
   );
 }
 
-function AuthGate() {
-  const { session, ready, recovering } = useAuth();
-  if (!ready) return null;
-  if (recovering || !session) {
+function StoreGate({ children }: { children: ReactNode }) {
+  const { ready, startupError, reloadPlanner } = useStore();
+  useEffect(() => {
+    if (ready || startupError) void SplashScreen.hideAsync();
+  }, [ready, startupError]);
+
+  if (startupError) {
     return (
-      <RevealSplash>
-        <AuthScreen />
-      </RevealSplash>
+      <SafeAreaView style={styles.setupScreen}>
+        <ScrollView contentContainerStyle={styles.setupContent}>
+          <Wordmark width={156} style={styles.setupWordmark} />
+          <Title>Planner unavailable</Title>
+          <Subtitle>{startupError}</Subtitle>
+          <PrimaryButton label="Try again" showPlus={false} onPress={reloadPlanner} />
+        </ScrollView>
+      </SafeAreaView>
     );
   }
 
-  const meta = session.user.user_metadata;
-  const displayName = typeof meta.name === "string" ? meta.name : "";
-
-  return (
-    <StoreProvider key={session.user.id} userId={session.user.id} displayName={displayName}>
-      <UIProvider>
-        <StoreGate>
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="reset-password" />
-            <Stack.Screen name="project/[id]" />
-            <Stack.Screen name="settings" />
-          </Stack>
-          <Modals />
-          <QuietNotice />
-        </StoreGate>
-      </UIProvider>
-    </StoreProvider>
-  );
-}
-
-function RevealSplash({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    SplashScreen.hideAsync();
-  }, []);
-  return children;
-}
-
-function StoreGate({ children }: { children: ReactNode }) {
-  const { ready } = useStore();
-  useEffect(() => {
-    if (ready) SplashScreen.hideAsync();
-  }, [ready]);
   if (!ready) return null;
   return children;
 }
 
 function Modals() {
-  const ui = useUI();
-  return (
-    <>
-      <CreateProjectModal open={ui.projectOpen} onClose={ui.closeProject} />
-      <CreateGoalModal open={ui.goalOpen} onClose={ui.closeGoal} />
-      <CaptureIdeaModal open={ui.ideaOpen} onClose={ui.closeIdea} />
-    </>
-  );
+  const { creation, closeCreation } = useUI();
+  if (!creation) return null;
+  const props = { open: true, onClose: closeCreation, defaultArea: creation.area };
+  if (creation.kind === "project") return <CreateProjectModal {...props} />;
+  if (creation.kind === "goal") return <CreateGoalModal {...props} />;
+  return <CaptureIdeaModal {...props} />;
 }
 
 const styles = StyleSheet.create({

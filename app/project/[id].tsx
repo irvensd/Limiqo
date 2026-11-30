@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import AreaDot from "@/components/AreaDot";
 import BackLink from "@/components/BackLink";
-import CloudLine from "@/components/CloudLine";
+import StorageNotice from "@/components/StorageNotice";
 import ConfirmSheet from "@/components/ConfirmSheet";
 import CreateProjectModal from "@/components/CreateProjectModal";
 import FormModal from "@/components/FormModal";
@@ -30,6 +30,7 @@ export default function ProjectDetailScreen() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [step, setStep] = useState("");
+  const addingStep = useRef(false);
   const [swapFor, setSwapFor] = useState<Task | null>(null);
   const [editTask, setEditTask] = useState<Task | null>(null);
   const [editTitle, setEditTitle] = useState("");
@@ -49,20 +50,33 @@ export default function ProjectDetailScreen() {
     dispatch({ type: "bring-task-to-today", id: task.id });
   }
 
-  function toggleStep(task: Task) {
-    dispatch({ type: "toggle-task", id: task.id });
+  async function toggleStep(task: Task) {
+    if (!await dispatch({ type: "toggle-task", id: task.id })) return;
     if (task.done && task.today && todayFull) say("Today is full. Step reopened in Up next.");
+  }
+
+  async function addStep() {
+    const title = step.trim();
+    if (!project || !title || addingStep.current) return;
+    addingStep.current = true;
+    try {
+      if (await dispatch({ type: "create-project-task", projectId: project.id, title })) {
+        setStep((current) => current.trim() === title ? "" : current);
+      }
+    } finally {
+      addingStep.current = false;
+    }
   }
 
   if (!project) {
     return (
       <SafeAreaView style={styles.safe} edges={["top"]}>
         <View style={[styles.top, styles.topPad]}>
-          <BackLink label="All projects" style={styles.back} />
+          <BackLink label="Back" style={styles.back} fallback="/(tabs)/plan/projects" />
           <SettingsButton />
         </View>
-        <View style={styles.cloudPad}>
-          <CloudLine />
+        <View style={styles.noticePad}>
+          <StorageNotice />
         </View>
         <Text style={styles.missing}>This project is no longer here.</Text>
       </SafeAreaView>
@@ -78,10 +92,10 @@ export default function ProjectDetailScreen() {
         automaticallyAdjustKeyboardInsets
       >
         <View style={styles.top}>
-          <BackLink label="All projects" style={styles.back} />
+          <BackLink label="Back" style={styles.back} fallback="/(tabs)/plan/projects" />
           <SettingsButton />
         </View>
-        <CloudLine />
+        <StorageNotice />
         <Kicker>One thing at a time</Kicker>
         <Title>{project.name}</Title>
         <Subtitle>{project.description}</Subtitle>
@@ -182,19 +196,11 @@ export default function ProjectDetailScreen() {
             placeholder="Add a step for this project"
             placeholderTextColor={colors.mutedForeground}
             style={styles.input}
-            onSubmitEditing={() => {
-              if (!step.trim()) return;
-              dispatch({ type: "create-project-task", projectId: project.id, title: step });
-              setStep("");
-            }}
+            onSubmitEditing={addStep}
             returnKeyType="done"
           />
           <Pressable
-            onPress={() => {
-              if (!step.trim()) return;
-              dispatch({ type: "create-project-task", projectId: project.id, title: step });
-              setStep("");
-            }}
+            onPress={addStep}
             hitSlop={8}
           >
             <Text style={styles.addText}>Add</Text>
@@ -217,8 +223,8 @@ export default function ProjectDetailScreen() {
         confirmLabel="Delete"
         destructive
         onClose={() => setDeleteOpen(false)}
-        onConfirm={() => {
-          dispatch({ type: "delete-project", id: project.id });
+        onConfirm={async () => {
+          if (!await dispatch({ type: "delete-project", id: project.id })) return;
           setDeleteOpen(false);
           say("Deleted.");
           router.back();
@@ -247,9 +253,9 @@ export default function ProjectDetailScreen() {
             setEditTask(null);
             setEditTitle("");
           }}
-          onConfirm={() => {
+          onConfirm={async () => {
             if (!editTask || !editTitle.trim()) return;
-            dispatch({ type: "edit-task", id: editTask.id, title: editTitle });
+            if (!await dispatch({ type: "edit-task", id: editTask.id, title: editTitle })) return;
             setEditTask(null);
             setEditTitle("");
             say("Saved.");
@@ -264,9 +270,9 @@ export default function ProjectDetailScreen() {
         confirmLabel="Delete"
         destructive
         onClose={() => setDeleteTask(null)}
-        onConfirm={() => {
+        onConfirm={async () => {
           if (!deleteTask) return;
-          dispatch({ type: "delete-task", id: deleteTask.id });
+          if (!await dispatch({ type: "delete-task", id: deleteTask.id })) return;
           setDeleteTask(null);
           say("Deleted.");
         }}
@@ -275,9 +281,8 @@ export default function ProjectDetailScreen() {
         open={Boolean(swapFor)}
         incomingTitle={swapFor?.title ?? ""}
         onClose={() => setSwapFor(null)}
-        onChoose={(outId) => {
-          if (!swapFor) return;
-          dispatch({ type: "swap-today-task", outId, inId: swapFor.id });
+        onChoose={async (outId) => {
+          if (!swapFor || !await dispatch({ type: "swap-today-task", outId, inId: swapFor.id })) return;
           setSwapFor(null);
         }}
       />
@@ -295,7 +300,7 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   topPad: { paddingHorizontal: 24, paddingTop: 20 },
-  cloudPad: { paddingHorizontal: 24 },
+  noticePad: { paddingHorizontal: 24 },
   back: { marginBottom: 0 },
   missing: {
     color: colors.mutedForeground,

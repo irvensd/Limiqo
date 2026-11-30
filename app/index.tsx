@@ -4,13 +4,13 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Wordmark } from "@/components/Brand";
 import { colors, fonts } from "@/constants/theme";
-import { getSupabase } from "@/lib/supabase";
+import StorageNotice from "@/components/StorageNotice";
 import { useStore } from "@/lib/store";
 
 const lines = [
   {
     title: "Today is three",
-    body: "That is the cap. When they are done, the day can end.",
+    body: "Keep up to three unfinished steps on Today.",
   },
   {
     title: "Goals do not repeat",
@@ -18,7 +18,7 @@ const lines = [
   },
   {
     title: "Ideas wait",
-    body: "Fourteen days first. A good idea does not have to become work.",
+    body: "Give new ideas fourteen days before you decide what to do with them.",
   },
 ];
 
@@ -32,12 +32,10 @@ export default function WelcomeScreen() {
     return <Redirect href="/(tabs)/today" />;
   }
 
-  function enter() {
+  async function enter() {
     const next = name.trim();
     if (!next) return;
-    dispatch({ type: "complete-onboarding", name: next });
-    getSupabase().auth.updateUser({ data: { name: next } });
-    router.replace("/(tabs)/today");
+    await dispatch({ type: "complete-onboarding", name: next });
   }
 
   return (
@@ -54,8 +52,8 @@ export default function WelcomeScreen() {
           <Wordmark width={156} />
 
           <View style={styles.body}>
-            <Text style={styles.headline}>Three things.{"\n"}Then stop.</Text>
-            <Text style={styles.lede}>A brake for your day. Not another planner that asks for more.</Text>
+            <Text style={styles.headline}>Save tasks and ideas.</Text>
+            <Text style={styles.lede}>Choose up to three priorities for Today.</Text>
             <View style={styles.rules}>
               {lines.map((item) => (
                 <View key={item.title} style={styles.rule}>
@@ -77,9 +75,20 @@ export default function WelcomeScreen() {
             />
           </View>
 
-          <Pressable onPress={enter} style={[styles.cta, !name.trim() && styles.ctaOff]}>
-            <Text style={styles.ctaText}>Begin</Text>
-          </Pressable>
+          <StorageNotice />
+          <View style={styles.actions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={!name.trim()}
+              onPress={enter}
+              style={[styles.cta, !name.trim() && styles.ctaOff]}
+            >
+              <Text style={styles.ctaText}>Begin</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/data")}>
+              <Text style={styles.restore}>Bring over existing lists</Text>
+            </Pressable>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -144,6 +153,8 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontFamily: fonts.regular,
   },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 18, alignItems: "center" },
+  restore: { color: colors.primary, fontFamily: fonts.medium, fontSize: 14 },
   cta: {
     alignSelf: "flex-start",
     backgroundColor: colors.primary,

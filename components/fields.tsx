@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "@/constants/theme";
 
@@ -40,14 +41,22 @@ export function SheetActions({
 }: {
   confirmLabel: string;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
 }) {
+  const [busy, setBusy] = useState(false);
   return (
     <View style={styles.row}>
       <Pressable onPress={onCancel}>
         <Text style={styles.cancel}>Cancel</Text>
       </Pressable>
-      <Pressable onPress={onConfirm} style={styles.submit}>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={async () => {
+        setBusy(true);
+        try {
+          await onConfirm();
+        } finally {
+          setBusy(false);
+        }
+      }} style={styles.submit}>
         <Text style={styles.submitText}>{confirmLabel}</Text>
       </Pressable>
     </View>

@@ -12,9 +12,11 @@ export default function CreateProjectModal({
   open,
   onClose,
   project,
+  defaultArea,
 }: {
   open: boolean;
   onClose: () => void;
+  defaultArea?: string;
   project?: Project | null;
 }) {
   const { dispatch } = useStore();
@@ -29,23 +31,21 @@ export default function CreateProjectModal({
     if (!open) return;
     setName(project?.name ?? "");
     setDescription(project?.description ?? "");
-    setArea(project?.area ?? "Product");
+    setArea(project?.area ?? defaultArea ?? "Product");
     setNeedName(false);
-  }, [open, project]);
+  }, [open, project, defaultArea]);
 
-  function submit() {
+  async function submit() {
     if (!name.trim()) {
       setNeedName(true);
       return;
     }
     setNeedName(false);
-    if (project) {
-      dispatch({ type: "edit-project", id: project.id, name, description, area });
-      say("Saved.");
-    } else {
-      dispatch({ type: "create-project", name, description, area });
-      say("Project created.");
-    }
+    const saved = await dispatch(project
+      ? { type: "edit-project", id: project.id, name, description, area }
+      : { type: "create-project", name, description, area });
+    if (!saved) return;
+    say(project ? "Saved." : "Project created.");
     setName("");
     setDescription("");
     setArea("Product");

@@ -13,9 +13,11 @@ export default function CreateGoalModal({
   open,
   onClose,
   goal,
+  defaultArea,
 }: {
   open: boolean;
   onClose: () => void;
+  defaultArea?: string;
   goal?: Goal | null;
 }) {
   const { state, dispatch } = useStore();
@@ -33,10 +35,10 @@ export default function CreateGoalModal({
     setTitle(goal?.title ?? "");
     setNote(goal?.note ?? "");
     setNextStep("");
-    setArea(goal?.area ?? "Career");
+    setArea(goal?.area ?? defaultArea ?? "Career");
     setProjectId(goal?.projectId ?? null);
     setNeedName(false);
-  }, [open, goal]);
+  }, [open, goal, defaultArea]);
 
   function pickProject(id: string | null) {
     setProjectId(id);
@@ -44,26 +46,17 @@ export default function CreateGoalModal({
     if (project) setArea(project.area);
   }
 
-  function submit() {
+  async function submit() {
     if (!title.trim()) {
       setNeedName(true);
       return;
     }
     setNeedName(false);
-    if (goal) {
-      dispatch({ type: "edit-goal", id: goal.id, title, note, area, projectId });
-      say("Saved.");
-    } else {
-      dispatch({
-        type: "create-goal",
-        title,
-        note,
-        area,
-        nextStep,
-        projectId,
-      });
-      say("Goal added.");
-    }
+    const saved = await dispatch(goal
+      ? { type: "edit-goal", id: goal.id, title, note, area, projectId }
+      : { type: "create-goal", title, note, area, nextStep, projectId });
+    if (!saved) return;
+    say(goal ? "Saved." : "Goal added.");
     setTitle("");
     setNote("");
     setNextStep("");
