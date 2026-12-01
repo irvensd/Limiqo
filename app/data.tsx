@@ -193,6 +193,11 @@ export default function PlannerDataScreen() {
               {preview.state.projects.length} projects · {preview.state.goals.length} goals ·{" "}
               {preview.state.tasks.length} steps · {preview.state.ideas.length} ideas
             </Text>
+            {preview.state.career.objectives.length || preview.state.career.certifications.length ? (
+              <Text style={styles.body}>
+                {preview.state.career.objectives.length} career objectives · {preview.state.career.certifications.length} certifications
+              </Text>
+            ) : null}
             {preview.notes.map((note) => <Text key={note} style={styles.body}>{note}</Text>)}
             {plannerExists ? (
               <Text style={styles.body}>

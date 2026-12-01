@@ -65,7 +65,7 @@ test("migration rolls back an interruption and can run again", async () => {
 
     const repo = await openSqliteRepository(connection(database));
     assert.equal(await repo.load(), null);
-    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 5);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 6);
     assert.equal(database.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   } finally {
     database.close();
@@ -172,7 +172,7 @@ test("upgrading an existing database keeps its areas and defaults them to visibl
     assert.equal(database.prepare("PRAGMA user_version").get().user_version, 1);
     database.prepare("INSERT INTO areas VALUES (?, ?, ?)").run("Original", "original", 0);
     await openSqliteRepository(connection(database));
-    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 5);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 6);
     assert.equal(database.prepare("SELECT hidden_in_life FROM areas WHERE name = ?").get("Original").hidden_in_life, 0);
   } finally {
     database.close();
@@ -239,6 +239,47 @@ test("workspace rename and visibility commit with existing relationships and sur
     assert.equal(state.goals[0].area, "Study");
     assert.equal(state.projects[0].area, "Study");
     assert.deepEqual(readBackup(encodeBackup(state)).state.hiddenAreas, ["Study"]);
+  } finally {
+    database.close();
+  }
+});
+
+test("Career survives a planner upgrade, SQLite reopen and planner backup", async () => {
+  const database = new DatabaseSync(":memory:");
+  try {
+    const original = await openSqliteRepository(connection(database));
+    await original.save(null, document(linkedState()));
+    database.exec("ALTER TABLE profile DROP COLUMN career; PRAGMA user_version = 5;");
+
+    const repository = await openSqliteRepository(connection(database));
+    const previous = await repository.load();
+    assert.deepEqual(previous.state.career, { objectives: [], certifications: [] });
+    assert.equal(previous.state.projects.length, 1);
+    let state = plannerReducer(previous.state, {
+      type: "save-career-objective",
+      objective: { id: "objective", title: "Move into security", targetRole: "Security engineer", salaryCents: 13000000 },
+    }, now);
+    const certification = {
+      id: "cert", name: "Security+", status: "scheduled", examDate: "2027-02-08", nextStudyAction: "Take a practice test",
+    };
+    state = plannerReducer(state, { type: "save-certification", certification }, now);
+    const addStudy = { type: "plan-certification-study", id: "cert" };
+    state = plannerReducer(state, addStudy, now, () => "study-task");
+    assert.strictEqual(plannerReducer(state, addStudy, now), state);
+    assert.equal(state.tasks[0].title, "Take a practice test");
+    assert.equal(state.tasks[0].area, "Career");
+    assert.equal(state.tasks[0].today, false);
+    await repository.save(previous, { ...previous, revision: previous.revision + 1, state });
+
+    const reopened = await (await openSqliteRepository(connection(database))).load();
+    const restored = readBackup(encodeBackup(reopened.state)).state;
+    assert.deepEqual(restored.career, state.career);
+    assert.equal(restored.career.certifications[0].studyTaskId, "study-task");
+    assert.ok(restored.tasks.some(({ id }) => id === "study-task"));
+    const edited = plannerReducer(restored, { type: "save-certification", certification: { ...certification, status: "studying" } }, now);
+    assert.equal(edited.career.certifications[0].studyTaskId, "study-task");
+    const deleted = plannerReducer(edited, { type: "delete-task", id: "study-task" }, now);
+    assert.equal(deleted.career.certifications[0].studyTaskId, null);
   } finally {
     database.close();
   }

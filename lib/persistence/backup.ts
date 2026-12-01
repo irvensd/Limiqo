@@ -1,4 +1,5 @@
 import { DEFAULT_AREAS, type AppState, type Task } from "../data";
+import { readCareer, withCareerTaskLinks } from "../career";
 import { localDateKey } from "../helpers";
 import { withLinkedProgress } from "../progress";
 import { isScheduledTime } from "../schedule";
@@ -203,6 +204,7 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
       projects,
       goals,
       ideas,
+      career: withCareerTaskLinks(readCareer(root.career), tasks),
       areas: [...areas.values()],
       hiddenAreas: [...areas.values()].filter((name) => hiddenAreas.has(name)),
       review: {
@@ -275,6 +277,10 @@ export function mergeImport(current: AppState, incoming: ImportPreview, now: Dat
     goals: merge(first.goals, second.goals),
     tasks: merge(first.tasks, second.tasks),
     ideas: merge(first.ideas, second.ideas),
+    career: {
+      objectives: merge(first.career.objectives, second.career.objectives),
+      certifications: merge(first.career.certifications, second.career.certifications),
+    },
   });
   return forToday({
     state: combined.state,

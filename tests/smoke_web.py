@@ -810,6 +810,71 @@ def check_finance_forecast_and_recovery(browser):
     print("PASS account balances, emergency savings, cash shortfall, budgets, CSV files, encrypted backup and restored totals")
 
 
+def check_career_workspace(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, accept_downloads=True)
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 17, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        page.get_by_label(label, exact=True).fill(value)
+
+    page.get_by_placeholder("Your name").fill("Career tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.locator('a[href="/life"]').filter(visible=True).click()
+    page.locator('a[href="/career"]').filter(visible=True).click()
+
+    button("Add objective").click()
+    fill("Objective", "Move into cloud security")
+    fill("Target role", "Security engineer")
+    fill("Annual salary goal (USD)", "130000")
+    button("Save objective").click()
+    expect(text(page, "Target role · Security engineer")).to_be_visible()
+    expect(text(page, "$130,000.00 USD / year")).to_be_visible()
+
+    button("Add certification").click()
+    fill("Certification name", "Security+")
+    button("Exam scheduled").click()
+    button("Save certification").click()
+    expect(text(page, "Enter an exam date for a scheduled certification.")).to_be_visible()
+    fill("Exam date", "2027-02-08")
+    fill("Next study action", "Take a timed practice test")
+    button("Save certification").click()
+    expect(text(page, "Next exam · Feb 8, 2027")).to_be_visible()
+    button("Add study action for Security+").click()
+    page.get_by_label("Open Plan for Security+", exact=True).click()
+    expect(text(page, "Take a timed practice test")).to_be_visible()
+    expect(text(page, "Take a timed practice test")).to_have_count(1)
+
+    page.goto(BASE + "/career")
+    expect(text(page, "Move into cloud security")).to_be_visible()
+    expect(text(page, "Take a timed practice test")).to_be_visible()
+    expect(page.get_by_label("Open Plan for Security+", exact=True)).to_be_visible()
+    button("Edit certification Security+").click()
+    button("Earned").click()
+    button("Save certification").click()
+    expect(text(page, "Earned")).to_be_visible()
+    expect(text(page, "Next exam · Feb 8, 2027")).to_have_count(0)
+
+    page.goto(BASE + "/data")
+    with page.expect_download() as download:
+        button("Export backup").click()
+    backup = json.loads(Path(download.value.path()).read_text())
+    assert backup["state"]["career"]["objectives"][0]["salaryCents"] == 13000000
+    certificate = backup["state"]["career"]["certifications"][0]
+    assert certificate["status"] == "earned"
+    assert certificate["examDate"] == "2027-02-08"
+    assert any(task["id"] == certificate["studyTaskId"] for task in backup["state"]["tasks"])
+    assert not requests, requests
+    context.close()
+    print("PASS Career objectives, salary goals, certifications, linked study actions and planner backup")
+
+
 def migrate_and_restore(browser):
     context = browser.new_context(viewport={"width": 430, "height": 900})
     requests = guard_network(context)
@@ -993,6 +1058,7 @@ with sync_playwright() as playwright:
     check_recurring_finance(browser)
     check_finance_forecast_and_recovery(browser)
     compare_debt_payoff(browser)
+    check_career_workspace(browser)
     migrate_and_restore(browser)
     retry_failed_write(browser)
     preserve_unreadable_storage(browser)

@@ -9,6 +9,7 @@ import {
   type TaskPlanning,
 } from "./data";
 import { localDateKey, todayIsFull, uid } from "./helpers";
+import { withCareerTaskLinks, type CareerObjective, type Certification } from "./career";
 import { withLinkedProgress } from "./progress";
 import { isScheduledTime } from "./schedule";
 import { nextTaskOccurrence, updateTaskAutomation } from "./task-automation";
@@ -16,6 +17,11 @@ import { isDateKey, isEstimateMinutes } from "./task-timing";
 
 export type Action =
   | { type: "toggle-task"; id: string }
+  | { type: "save-career-objective"; objective: CareerObjective }
+  | { type: "delete-career-objective"; id: string }
+  | { type: "save-certification"; certification: Omit<Certification, "studyTaskId"> }
+  | { type: "delete-certification"; id: string }
+  | { type: "plan-certification-study"; id: string }
   | { type: "create-project"; name: string; description: string; area: Area }
   | { type: "edit-project"; id: string; name: string; description: string; area: Area }
   | { type: "capture-task"; title: string; area?: Area; id?: string; timing?: TaskTiming }
@@ -81,6 +87,10 @@ function validTiming(timing: TaskTiming | undefined) {
     && (timing.estimateMinutes === null || isEstimateMinutes(timing.estimateMinutes)));
 }
 
+function upsertById<T extends { id: string }>(items: T[], item: T): T[] {
+  return items.some(({ id }) => id === item.id) ? items.map((entry) => entry.id === item.id ? item : entry) : [...items, item];
+}
+
 function reduce(
   state: AppState,
   action: Action,
@@ -88,6 +98,29 @@ function reduce(
   createId: (prefix: string) => string,
 ): AppState {
   switch (action.type) {
+    case "save-career-objective":
+      return { ...state, career: { ...state.career, objectives: upsertById(state.career.objectives, action.objective) } };
+    case "delete-career-objective":
+      return { ...state, career: { ...state.career, objectives: state.career.objectives.filter(({ id }) => id !== action.id) } };
+    case "save-certification": {
+      const { certification } = action;
+      const current = state.career.certifications.find(({ id }) => id === certification.id);
+      const studyTaskId = current?.nextStudyAction === certification.nextStudyAction ? current.studyTaskId : null;
+      return { ...state, career: { ...state.career, certifications: upsertById(state.career.certifications, { ...certification, studyTaskId }) } };
+    }
+    case "delete-certification":
+      return { ...state, career: { ...state.career, certifications: state.career.certifications.filter(({ id }) => id !== action.id) } };
+    case "plan-certification-study": {
+      const certification = state.career.certifications.find(({ id }) => id === action.id);
+      if (!certification?.nextStudyAction || certification.status === "earned"
+        || state.tasks.some(({ id }) => id === certification.studyTaskId)) return state;
+      const area = state.areas.find((item) => item.toLowerCase() === "career") ?? "Career";
+      const studyTaskId = createId("t");
+      const workspace = reduce(state, { type: "add-area", name: area }, now, createId);
+      const planned = reduce(workspace, { type: "capture-task", id: studyTaskId, area, title: certification.nextStudyAction }, now, createId);
+      if (planned === workspace) return state;
+      return { ...planned, career: { ...planned.career, certifications: upsertById(planned.career.certifications, { ...certification, studyTaskId }) } };
+    }
     case "toggle-task": {
       const full = todayIsFull(state.tasks);
       const current = state.tasks.find((task) => task.id === action.id);
@@ -544,7 +577,8 @@ export function plannerReducer(
 ): AppState {
   const next = reduce(state, action, now, createId);
   if (next === state) return state;
-  return withLinkedProgress(next);
+  const career = next.tasks === state.tasks ? next.career : withCareerTaskLinks(next.career, next.tasks);
+  return withLinkedProgress(career === next.career ? next : { ...next, career });
 }
 
 export function advanceDay(state: AppState, now: Date): AppState {

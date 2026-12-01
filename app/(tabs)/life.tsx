@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "expo-router";
-import { ArrowUpRight, PencilSimple, Wallet } from "phosphor-react-native";
+import { ArrowUpRight, Briefcase, PencilSimple, Wallet } from "phosphor-react-native";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import CommandPage from "@/components/CommandPage";
 import FilterChoices from "@/components/FilterChoices";
@@ -66,6 +66,16 @@ export default function LifeScreen() {
               <Text style={styles.detail}>Income, expenses, and monthly totals</Text>
             </View>
             <ArrowUpRight size={16} color={colors.primary} />
+          </Pressable>
+        </Link>
+        <Link href="/career" asChild>
+          <Pressable style={styles.career}>
+            <Briefcase size={24} color={colors.accent} />
+            <View style={styles.financeText}>
+              <Text style={styles.name}>Career</Text>
+              <Text style={styles.detail}>Objectives, salary goals, and certifications</Text>
+            </View>
+            <ArrowUpRight size={16} color={colors.accent} />
           </Pressable>
         </Link>
         <View style={styles.heading}>
@@ -166,6 +176,7 @@ export default function LifeScreen() {
 const styles = StyleSheet.create({
   finance: { marginTop: 24, padding: 16, gap: 12, flexDirection: "row", alignItems: "center", borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   financeText: { flex: 1, gap: 3 },
+  career: { marginTop: 12, padding: 16, gap: 12, flexDirection: "row", alignItems: "center", borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 24, marginBottom: 14 },
   list: { gap: 12 },
   card: { borderColor: colors.border, borderWidth: 1, backgroundColor: colors.card, borderRadius: 14, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 5, gap: 4 },

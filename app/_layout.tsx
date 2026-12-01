@@ -72,6 +72,7 @@ export default function RootLayout() {
                 <Stack.Screen name="reset-password" />
                 <Stack.Screen name="project/[id]" />
                 <Stack.Screen name="finance" />
+                <Stack.Screen name="career" />
                 <Stack.Screen name="settings" />
                 <Stack.Screen name="data" />
               </Stack>

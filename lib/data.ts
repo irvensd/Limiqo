@@ -1,4 +1,5 @@
 import { localDateKey } from "./helpers";
+import { emptyCareer, type Career } from "./career";
 
 export const DEFAULT_AREAS = ["Career", "Product", "Fitness", "Ministry", "Life"] as const;
 export type Area = string;
@@ -75,6 +76,7 @@ export type AppState = {
   projects: Project[];
   ideas: Idea[];
   goals: Goal[];
+  career: Career;
   areas: string[];
   hiddenAreas: string[];
   review: {
@@ -93,6 +95,7 @@ export function createSeed(name = "", now = new Date()): AppState {
     projects: [],
     ideas: [],
     goals: [],
+    career: emptyCareer(),
     review: {
       clearedInbox: false,
       choseTomorrow: false,
