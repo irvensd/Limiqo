@@ -54,6 +54,27 @@ export function recordedPayments(ledger: FinanceLedger): Map<string, Set<string>
   return payments;
 }
 
+export function* expectedPayments(ledger: FinanceLedger, from: string, through: string) {
+  const recorded = recordedPayments(ledger);
+  for (const schedule of ledger.schedules) {
+    if (schedule.paused) continue;
+    const paid = recorded.get(schedule.id) ?? new Set<string>();
+    let index = startingIndex(schedule, from);
+    const first = paymentDate(schedule, index);
+    if (first && first < from) index += 1;
+    if (schedule.kind === "expense" && index > 0) {
+      let overdue = index;
+      for (const date of paid) {
+        if (date >= schedule.firstDate && date < from && paymentDate(schedule, startingIndex(schedule, date)) === date) overdue -= 1;
+      }
+      if (overdue > 0) yield { schedule, date: from, count: overdue };
+    }
+    for (let date = paymentDate(schedule, index); date && date <= through; date = paymentDate(schedule, ++index)) {
+      if (!paid.has(date)) yield { schedule, date, count: 1 };
+    }
+  }
+}
+
 export function nextPayment(schedule: FinanceSchedule, recorded?: ReadonlySet<string>): string | null {
   if (schedule.paused) return null;
   let index = 0;

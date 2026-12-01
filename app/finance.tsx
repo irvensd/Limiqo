@@ -11,13 +11,17 @@ import { SectionLabel, Title } from "@/components/Type";
 import { fieldStyles } from "@/components/fields";
 import LedgerListSheet, { type LedgerListEditor } from "@/components/finance/LedgerListSheet";
 import DebtPayoff from "@/components/finance/DebtPayoff";
+import FinanceData from "@/components/finance/FinanceData";
 import FinanceReminders from "@/components/finance/FinanceReminders";
 import FinanceSchedules from "@/components/finance/FinanceSchedules";
 import FinanceScheduleSheet, { type FinanceScheduleEditor } from "@/components/finance/FinanceScheduleSheet";
+import Forecast from "@/components/finance/Forecast";
+import Savings from "@/components/finance/Savings";
 import TransactionSheet from "@/components/finance/TransactionSheet";
 import { colors, fonts } from "@/constants/theme";
 import { formatMoney, monthlyActivity, type Account, type FinanceLedger, type FinanceSchedule, type Transaction, type TransactionKind } from "@/lib/finance/ledger";
 import { financeRequiresPassphrase, hasFinanceVault, openFinanceVault } from "@/lib/finance/local";
+import { balancesAt } from "@/lib/finance/positions";
 import { FinanceConflict, type FinanceSnapshot, type FinanceVault } from "@/lib/finance/vault";
 import { recordPayment } from "@/lib/finance/schedules";
 import { localDateKey, uid } from "@/lib/helpers";
@@ -26,9 +30,11 @@ import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
 const sections = [
-  { value: "transactions", title: "Transactions" }, { value: "schedules", title: "Paychecks & bills" },
+  { value: "transactions", title: "Transactions" }, { value: "forecast", title: "Forecast & budgets" },
+  { value: "schedules", title: "Paychecks & bills" }, { value: "savings", title: "Savings & net worth" },
   { value: "debts", title: "Debt payoff" },
   { value: "accounts", title: "Accounts" }, { value: "categories", title: "Categories" },
+  { value: "data", title: "Import & backup" },
 ] as const;
 type Session = { vault: FinanceVault; snapshot: FinanceSnapshot };
 type Mode = "checking" | "setup" | "locked" | "error";
@@ -157,6 +163,7 @@ function FinanceWorkspace({ today }: { today: string }) {
 
   const ledger = session?.snapshot.ledger;
   const activity = ledger ? monthlyActivity(ledger, month) : null;
+  const accountBalances = ledger && section === "accounts" ? balancesAt(ledger, today) : null;
   const accountNames = new Map(ledger?.accounts.map(({ id, name }) => [id, name]));
   const categoryNames = new Map(ledger?.categories.map(({ id, name }) => [id, name]));
 
@@ -256,6 +263,12 @@ function FinanceWorkspace({ today }: { today: string }) {
               </>
             ) : section === "debts" ? (
               <DebtPayoff ledger={ledger} today={today} onChange={save} />
+            ) : section === "savings" ? (
+              <Savings ledger={ledger} today={today} onChange={save} onAccounts={() => setSection("accounts")} />
+            ) : section === "forecast" ? (
+              <Forecast ledger={ledger} today={today} onChange={save} />
+            ) : section === "data" ? (
+              <FinanceData ledger={ledger} today={today} onChange={save} />
             ) : section === "schedules" ? (
               <FinanceSchedules ledger={ledger} today={today} onEdit={setScheduleEditor}
                 onOpenTransaction={setTransaction} onRecord={async (schedule, dueDate) => {
@@ -269,13 +282,22 @@ function FinanceWorkspace({ today }: { today: string }) {
                   <PrimaryButton label={section === "accounts" ? "Add account" : "Add category"} onPress={() =>
                     setEditor(section === "accounts" ? { type: "account" } : { type: "category" })} />
                 </View>
-                {section === "accounts" ? ledger.accounts.map((item) => (
-                  <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={"Rename account " + item.name}
-                    style={styles.row} onPress={() => setEditor({ type: "account", entry: item })}>
-                    <Text style={styles.heading}>{item.name}</Text>
-                    <PencilSimple size={16} color={colors.mutedForeground} />
-                  </Pressable>
-                )) : ledger.categories.map((item) => (
+                {accountBalances ? (
+                  <>
+                    <Text style={styles.detail}>Use cash accounts for your forecast and other assets for net worth. Track each debt once, either as a negative account balance or in Debt payoff.</Text>
+                    {ledger.accounts.map((item) => (
+                      <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={"Edit account " + item.name}
+                        style={styles.row} onPress={() => setEditor({ type: "account", entry: item })}>
+                        <View style={styles.rowMain}>
+                          <Text style={styles.heading}>{item.name}</Text>
+                          <Text style={styles.detail}>{item.cashFlow === false ? "Net worth only" : "Included in forecast"}</Text>
+                        </View>
+                        <Text style={styles.value}>{formatMoney(accountBalances.get(item.id)!)}</Text>
+                        <PencilSimple size={16} color={colors.mutedForeground} />
+                      </Pressable>
+                    ))}
+                  </>
+                ) : ledger.categories.map((item) => (
                   <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={"Rename category " + item.name}
                     style={styles.row} onPress={() => setEditor({ type: "category", entry: item })}>
                     <View style={styles.rowMain}>
@@ -303,7 +325,7 @@ function FinanceWorkspace({ today }: { today: string }) {
           }}
           onDelete={(id) => save((book) => ({ ...book, transactions: book.transactions.filter((item) => item.id !== id) }))} />
       ) : null}
-      {ledger && editor ? <LedgerListSheet editor={editor} onClose={() => setEditor(null)} onSave={saveList} /> : null}
+      {ledger && editor ? <LedgerListSheet editor={editor} today={today} onClose={() => setEditor(null)} onSave={saveList} /> : null}
       {session && scheduleEditor ? <FinanceScheduleSheet editor={scheduleEditor} snapshot={session.snapshot}
         today={today} onClose={() => setScheduleEditor(null)} onSave={saveSchedule} /> : null}
       {session ? <FinanceReminders snapshot={session.snapshot} /> : null}

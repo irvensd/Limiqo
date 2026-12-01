@@ -19,6 +19,14 @@ def text(page, label):
     return page.get_by_text(label, exact=True).filter(visible=True)
 
 
+def set_schedule_date(page, value):
+    field = page.get_by_label("First scheduled date", exact=True)
+    field.click()
+    field.press("Control+a")
+    page.keyboard.insert_text(value)
+    expect(field).to_have_value(value)
+
+
 def guard_network(context):
     unexpected = []
 
@@ -468,7 +476,7 @@ def check_encrypted_finance(browser):
     button("Add account").click()
     page.get_by_label("Account name", exact=True).fill("Test checking")
     button("Save account").click()
-    expect(button("Rename account Test checking")).to_be_visible()
+    expect(button("Edit account Test checking")).to_be_visible()
     button("Categories").click()
     button("Add category").click()
     page.get_by_label("Category name", exact=True).fill("Test utilities")
@@ -565,10 +573,7 @@ def check_recurring_finance(browser):
         button(entry).click()
         page.get_by_label("Schedule name", exact=True).fill(title)
         page.get_by_label("Expected amount (USD)", exact=True).fill(amount)
-        date_field = page.get_by_label("First scheduled date", exact=True)
-        date_field.fill("")
-        date_field.press_sequentially(date)
-        expect(date_field).to_have_value(date)
+        set_schedule_date(page, date)
         button(frequency).click()
         if reminder:
             button(reminder).click()
@@ -668,6 +673,141 @@ def compare_debt_payoff(browser):
     assert not requests, requests
     context.close()
     print("PASS protected debt balances, exact payoff comparisons, extra payments and reload")
+
+
+def check_finance_forecast_and_recovery(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, accept_downloads=True)
+    requests = guard_network(context)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 17, tzinfo=timezone.utc))
+    vault_passphrase = "synthetic-test-vault"
+    backup_passphrase = "synthetic-backup-secret"
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        page.get_by_label(label, exact=True).fill(value)
+
+    def pick(label, name, mime, contents):
+        with page.expect_file_chooser() as chooser:
+            button(label).click()
+        chooser.value.set_files({"name": name, "mimeType": mime, "buffer": contents})
+
+    page.get_by_placeholder("Your name").fill("Finance tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.goto(BASE + "/finance")
+    fill("Finance passphrase", vault_passphrase)
+    fill("Confirm Finance passphrase", vault_passphrase)
+    button("Create encrypted ledger").click()
+
+    button("Accounts").click()
+    button("Edit account Cash").click()
+    fill("Closing balance (USD)", "100")
+    fill("Balance date", "2026-11-30")
+    button("Save changes").click()
+    expect(button("Edit account Cash").get_by_text("$100.00")).to_be_visible()
+    button("Add account").click()
+    fill("Account name", "Protected savings")
+    fill("Closing balance (USD)", "200")
+    button("Net worth only").click()
+    button("Save account").click()
+    expect(button("Edit account Protected savings")).to_be_visible()
+
+    button("Savings & net worth").click()
+    button("Add savings goal").click()
+    button("Emergency fund").click()
+    fill("Goal name", "Emergency reserve")
+    fill("Target amount (USD)", "500")
+    fill("Saved so far (USD)", "200")
+    button("Save goal").click()
+    expect(text(page, "$200.00 of $500.00 · 40%")).to_be_visible()
+
+    button("Import & backup").click()
+    csv = (
+        "date,title,type,amount,account,category\n"
+        "2026-12-01,Test groceries,expense,25,Cash,Groceries\n"
+        "2026-12-01,Test groceries,expense,25,Cash,Groceries\n"
+        "2026-12-32,Invalid row,expense,20,Cash,Groceries\n"
+    ).encode()
+    pick("Choose CSV file", "test.csv", "text/csv", csv)
+    expect(text(page, "1 ready · 1 duplicate · 1 invalid")).to_be_visible()
+    expect(text(page, "Income $0.00 · Expenses $25.00")).to_be_visible()
+    button("Import 1 transaction").click()
+    expect(text(page, "Imported 1 transaction.")).to_be_visible()
+    with page.expect_download() as csv_download:
+        button("Export transactions CSV").click()
+    csv_output = Path(csv_download.value.path()).read_bytes()
+    assert b'Test groceries' in csv_output
+    pick("Choose CSV file", "export.csv", "text/csv", csv_output)
+    expect(text(page, "0 ready · 1 duplicate · 0 invalid")).to_be_visible()
+    button("Close preview").click()
+
+    button("Paychecks & bills").click()
+    button("Add bill").click()
+    fill("Schedule name", "Scheduled groceries")
+    fill("Expected amount (USD)", "120")
+    set_schedule_date(page, "2026-12-02")
+    button("Groceries").click()
+    button("Save schedule").click()
+    expect(button("Edit schedule Scheduled groceries")).to_be_visible()
+
+    button("Forecast & budgets").click()
+    expect(page.get_by_label("Projected balance -$45.00", exact=True)).to_be_visible()
+    expect(text(page, "Projected shortfall of $45.00 on Dec 2.")).to_be_visible()
+    button("Add budget").click()
+    button("Groceries").click()
+    fill("Monthly limit (USD)", "100")
+    button("Save budget").click()
+    expect(text(page, "$75.00 left")).to_be_visible()
+    expect(text(page, "$45.00 projected over budget")).to_be_visible()
+    button("Savings & net worth").click()
+    expect(page.get_by_label("Net worth $275.00", exact=True)).to_be_visible()
+
+    button("Import & backup").click()
+    button("Create Finance backup").click()
+    fill("Backup passphrase", backup_passphrase)
+    fill("Confirm backup passphrase", backup_passphrase)
+    with page.expect_download(timeout=30000) as backup_download:
+        button("Save encrypted backup").click()
+    backup = Path(backup_download.value.path()).read_bytes()
+    assert json.loads(backup)["format"] == "limiqo-finance-backup"
+    assert all(secret not in backup for secret in (b"Protected savings", b"Emergency reserve", b"Test groceries", backup_passphrase.encode()))
+
+    button("Savings & net worth").click()
+    button("Edit savings goal Emergency reserve").click()
+    fill("Saved so far (USD)", "400")
+    button("Save goal").click()
+    expect(text(page, "$400.00 of $500.00 · 80%")).to_be_visible()
+    button("Import & backup").click()
+    pick("Choose Finance backup", "finance.json", "application/json", backup)
+    fill("Backup passphrase", "synthetic-wrong-password")
+    button("Preview restore").click()
+    expect(text(page, "Couldn’t unlock the backup. Check the passphrase or choose another copy.")).to_be_visible(timeout=15000)
+    fill("Backup passphrase", backup_passphrase)
+    button("Preview restore").click()
+    expect(text(page, "Net worth $275.00 · Savings progress $200.00")).to_be_visible(timeout=15000)
+    button("Replace Finance ledger").click()
+    expect(text(page, "Finance restored. Backup totals verified.")).to_be_visible()
+
+    page.reload()
+    fill("Finance passphrase", vault_passphrase)
+    button("Unlock ledger").click()
+    expect(page.get_by_label("Monthly expenses $25.00", exact=True)).to_be_visible()
+    button("Savings & net worth").click()
+    expect(page.get_by_label("Net worth $275.00", exact=True)).to_be_visible()
+    expect(text(page, "$200.00 of $500.00 · 40%")).to_be_visible()
+    button("Forecast & budgets").click()
+    expect(page.get_by_label("Projected balance -$45.00", exact=True)).to_be_visible()
+    expect(text(page, "$45.00 projected over budget")).to_be_visible()
+    assert not requests, requests
+    assert not errors, errors
+    context.close()
+    print("PASS account balances, emergency savings, cash shortfall, budgets, CSV files, encrypted backup and restored totals")
 
 
 def migrate_and_restore(browser):
@@ -851,6 +991,7 @@ with sync_playwright() as playwright:
     check_phase3_planning(browser)
     check_encrypted_finance(browser)
     check_recurring_finance(browser)
+    check_finance_forecast_and_recovery(browser)
     compare_debt_payoff(browser)
     migrate_and_restore(browser)
     retry_failed_write(browser)

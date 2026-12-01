@@ -5,6 +5,9 @@ const { createLedger, formatMoney, monthlyActivity, parseCents, readLedger } = r
 const { FinanceConflict, openEncryptedLedger } = require("../.test-build/finance/vault.js");
 const { financeReminders, nextPayment, paymentDate, recordedPayments, recordPayment } = require("../.test-build/finance/schedules.js");
 const { estimateDebtPayoff, monthlyDebtPayment } = require("../.test-build/finance/debt-payoff.js");
+const { balancesAt, cashForecast, monthlyBudgets, netWorth } = require("../.test-build/finance/positions.js");
+const { exportTransactions, previewTransactions } = require("../.test-build/finance/csv.js");
+const { readFinanceBackup, writeFinanceBackup } = require("../.test-build/finance/backup.js");
 
 function entry(id, kind, amountCents, fields = {}) {
   return {
@@ -89,7 +92,7 @@ test("older ledgers reopen and recurring dates keep their original cadence acros
   const legacy = { ...createLedger(), version: 1, transactions: [entry("old paycheck", "income", 125010)] };
   delete legacy.schedules;
   const converted = readLedger(legacy);
-  assert.equal(converted.version, 3);
+  assert.equal(converted.version, 4);
   assert.equal(converted.transactions[0].amountCents, 125010);
   assert.deepEqual(converted.schedules, []);
   const bill = schedule("month end", { firstDate: "2026-01-31" });
@@ -174,6 +177,124 @@ test("Finance migrates earlier schedules and validates protected debt amounts an
   assert.equal(converted.extraPaymentCents, 0);
   const debt = { id: "zero", name: "Zero", balanceCents: 0, minimumCents: 0, aprBasisPoints: 0 };
   assert.deepEqual(readLedger({ ...converted, debts: [debt], extraPaymentCents: 15000 }).debts, [debt]);
-  assert.throws(() => readLedger({ ...converted, debts: [{ ...debt, aprBasisPoints: -1 }] }), /Invalid debt details/);
-  assert.throws(() => readLedger({ ...converted, extraPaymentCents: 0.01 }), /Invalid debt details/);
+  assert.throws(() => readLedger({ ...converted, debts: [{ ...debt, aprBasisPoints: -1 }] }), /Invalid Finance amount/);
+  assert.throws(() => readLedger({ ...converted, extraPaymentCents: 0.01 }), /Invalid Finance amount/);
+});
+
+test("account snapshots exclude earlier activity and net worth counts assets and liabilities once", () => {
+  const book = {
+    ...createLedger(),
+    accounts: [
+      { id: "cash", name: "Cash", balance: { date: "2026-11-30", amountCents: 10000 } },
+      { id: "investment", name: "Investment", cashFlow: false, balance: { date: "2026-12-01", amountCents: 20000 } },
+      { id: "overdraft", name: "Overdraft", cashFlow: false, balance: { date: "2026-12-01", amountCents: -500 } },
+    ],
+    transactions: [
+      entry("included in closing balance", "income", 2000, { date: "2026-11-30" }),
+      entry("groceries", "expense", 2500),
+      entry("future purchase", "expense", 700, { date: "2026-12-02" }),
+    ],
+    debts: [{ id: "loan", name: "Loan", balanceCents: 5000, aprBasisPoints: 400, minimumCents: 50 }],
+    savingsGoals: [{ id: "emergency", name: "Emergency", targetCents: 10000, savedCents: 2000, emergency: true }],
+  };
+  const worth = netWorth(readLedger(book), "2026-12-01");
+  assert.equal(worth.assets, 27500n);
+  assert.equal(worth.liabilities, 5500n);
+  assert.equal(worth.net, 22000n);
+  assert.equal(balancesAt(book, "2026-12-02").get("cash"), 6800n);
+  const old = readLedger({ ...book, version: 3 });
+  assert.deepEqual(old.savingsGoals, []);
+  assert.deepEqual(old.budgets, []);
+  assert.deepEqual(old.accounts[0], { id: "cash", name: "Cash" });
+  assert.deepEqual(old.debts, book.debts);
+  assert.throws(() => readLedger({ ...book, budgets: [{ id: "paycheck", limitCents: 100 }] }), /Invalid expense budget/);
+});
+
+test("forecasts exclude paid occurrences, count overdue bills, and compare projected monthly limits", () => {
+  const today = "2026-12-01";
+  const book = {
+    ...createLedger(),
+    accounts: [
+      { id: "cash", name: "Cash", balance: { date: "2026-11-30", amountCents: 10000 } },
+      { id: "noncash", name: "Investment", cashFlow: false, balance: { date: today, amountCents: 20000 } },
+    ],
+    transactions: [
+      entry("paid November bill", "expense", 1000, { date: "2026-11-02", occurrence: { scheduleId: "late", dueDate: "2026-11-02" } }),
+      entry("groceries", "expense", 2500),
+      entry("recorded December payment", "expense", 2000, { date: "2026-12-02", occurrence: { scheduleId: "planned", dueDate: "2026-12-02" } }),
+      entry("future noncash sale", "income", 50000, { date: "2026-12-03", accountId: "noncash" }),
+    ],
+    schedules: [
+      schedule("late", { firstDate: "2026-10-02", amountCents: 1000 }),
+      schedule("planned", { firstDate: "2026-12-02", amountCents: 9000 }),
+      schedule("upcoming", { firstDate: "2026-12-02", amountCents: 8000 }),
+      schedule("paused", { amountCents: 990000, paused: true }),
+      schedule("payday", { kind: "income", categoryId: "paycheck", firstDate: "2026-11-03", amountCents: 20000 }),
+    ],
+    budgets: [{ id: "groceries", limitCents: 12000 }],
+  };
+  const forecast = cashForecast(readLedger(book), today);
+  assert.equal(forecast.starting, 7500n);
+  assert.equal(forecast.projected, 15500n);
+  assert.deepEqual(forecast.firstShortfall, { date: "2026-12-02", income: 0n, expenses: 11000n, balance: -4500n });
+  assert.equal(forecast.timeline[0].expenses, 1000n);
+  assert.deepEqual(monthlyBudgets(book, today), [{
+    id: "groceries", limit: 12000n, spent: 2500n, projected: 14500n, remaining: 9500n, projectedRemaining: -2500n,
+  }]);
+});
+
+test("CSV import previews duplicates and invalid rows and safely round-trips spreadsheet text", () => {
+  let sequence = 0;
+  const id = (prefix) => prefix + "-" + ++sequence;
+  const book = createLedger();
+  const raw = '\uFEFFdate,title,type,amount,account,category\r\n'
+    + '2026-12-01,"Coffee, ""beans""\nand bread",expense,5.05,Checking,Groceries\r\n'
+    + '2026-12-01,"Coffee, ""beans""\nand bread",EXPENSE,5.05,checking,groceries\r\n'
+    + '2026-02-30,Invalid,expense,15,Cash,Groceries\r\n'
+    + '2026-12-01,=1+1,income,10.00,Checking,Freelance\r\n';
+  const preview = previewTransactions(raw, book, id);
+  assert.equal(preview.newAccounts, 1);
+  assert.equal(preview.newCategories, 1);
+  assert.equal(preview.income, 1000n);
+  assert.equal(preview.expenses, 505n);
+  assert.equal(preview.duplicates, 1);
+  assert.equal(preview.errors[0].row, 4);
+  const ledger = readLedger({ ...book, ...preview });
+  const exported = exportTransactions(ledger);
+  assert.match(exported, /"'=1\+1"/);
+  assert.equal(previewTransactions(exported, ledger, id).duplicates, 2);
+  const fresh = previewTransactions(exported, book, id);
+  assert.deepEqual(fresh.transactions.map((item) => [item.id, item.title, item.amountCents]), ledger.transactions.map((item) => [item.id, item.title, item.amountCents]));
+  assert.throws(() => previewTransactions(raw + '2026-12-01,"unfinished', book, id), /inside a quoted field/);
+});
+
+test("an authenticated Finance backup restores every section and rejects changed totals", async () => {
+  const cipher = {
+    salt: "ab".repeat(16),
+    async encrypt(payload) { return Buffer.from(payload).toString("base64"); },
+    async decrypt(ciphertext) { return Buffer.from(ciphertext, "base64").toString(); },
+  };
+  const date = "2026-12-01";
+  const book = readLedger({
+    ...createLedger(),
+    accounts: [{ id: "cash", name: "Checking", balance: { date: "2026-11-30", amountCents: 10000 } }],
+    transactions: [entry("expense", "expense", 250)],
+    savingsGoals: [{ id: "fund", name: "Emergency fund", savedCents: 750, targetCents: 20000, emergency: true }],
+    budgets: [{ id: "groceries", limitCents: 750 }],
+    schedules: [schedule("bills")],
+    debts: [{ id: "card", name: "Card", balanceCents: 1000, aprBasisPoints: 1010, minimumCents: 100 }],
+    extraPaymentCents: 50,
+  });
+  const backup = await writeFinanceBackup(book, date, cipher);
+  const restored = await readFinanceBackup(backup, async () => cipher);
+  assert.deepEqual(restored.ledger, book);
+  assert.equal(restored.totals.expenses, "250");
+  assert.equal(restored.totals.netWorth, "8750");
+  assert.equal(restored.totals.savings, "750");
+  assert.equal(restored.totals.budgetsLimit, "750");
+  const envelope = JSON.parse(backup);
+  const payload = JSON.parse(await cipher.decrypt(envelope.ciphertext));
+  payload.totals.income = "5";
+  envelope.ciphertext = await cipher.encrypt(JSON.stringify(payload));
+  await assert.rejects(readFinanceBackup(JSON.stringify(envelope), async () => cipher), /totals didn’t match/);
 });

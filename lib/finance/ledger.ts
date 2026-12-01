@@ -3,8 +3,13 @@ import { isFinanceCadence } from "./schedules";
 
 export type TransactionKind = "income" | "expense";
 export type FinanceCadence = "weekly" | "biweekly" | "monthly" | "yearly";
-export type Account = { id: string; name: string };
-export type Category = Account & { kind: TransactionKind };
+export type Account = {
+  id: string;
+  name: string;
+  balance?: { date: string; amountCents: number };
+  cashFlow?: boolean;
+};
+export type Category = Pick<Account, "id" | "name"> & { kind: TransactionKind };
 export type FinanceEntry = {
   id: string;
   title: string;
@@ -22,8 +27,10 @@ export type FinanceSchedule = FinanceEntry & {
 export type FinanceOccurrence = { scheduleId: string; dueDate: string };
 export type Transaction = FinanceEntry & { date: string; occurrence?: FinanceOccurrence };
 export type Debt = { id: string; name: string; balanceCents: number; aprBasisPoints: number; minimumCents: number };
+export type SavingsGoal = { id: string; name: string; targetCents: number; savedCents: number; emergency: boolean };
+export type Budget = { id: string; limitCents: number };
 export type FinanceLedger = {
-  version: 3;
+  version: 4;
   currency: "USD";
   accounts: Account[];
   categories: Category[];
@@ -31,11 +38,13 @@ export type FinanceLedger = {
   schedules: FinanceSchedule[];
   debts: Debt[];
   extraPaymentCents: number;
+  savingsGoals: SavingsGoal[];
+  budgets: Budget[];
 };
 
 export function createLedger(): FinanceLedger {
   return {
-    version: 3, currency: "USD",
+    version: 4, currency: "USD",
     accounts: [{ id: "cash", name: "Cash" }],
     categories: [
       { id: "paycheck", name: "Paycheck", kind: "income" },
@@ -49,6 +58,8 @@ export function createLedger(): FinanceLedger {
     schedules: [],
     debts: [],
     extraPaymentCents: 0,
+    savingsGoals: [],
+    budgets: [],
   };
 }
 
@@ -58,6 +69,13 @@ export function parseCents(input: string, allowZero = false): number | null {
   const [dollars, fraction = ""] = value.split(".");
   const cents = BigInt(dollars || "0") * 100n + BigInt(fraction.padEnd(2, "0"));
   return (cents > 0n || allowZero) && cents <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(cents) : null;
+}
+
+export function parseBalance(input: string): number | null {
+  const value = input.trim();
+  const negative = value.startsWith("-");
+  const amount = parseCents(negative ? value.slice(1) : value, true);
+  return amount === null ? null : negative && amount !== 0 ? -amount : amount;
 }
 
 export function formatMoney(cents: bigint | number): string {
@@ -103,16 +121,31 @@ function kind(value: unknown): TransactionKind {
 }
 
 function nonnegativeInteger(value: unknown): number {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error("Invalid debt details.");
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) throw new Error("Invalid Finance amount.");
   return value;
 }
 
 export function readLedger(value: unknown): FinanceLedger {
   const book = value as (Partial<Omit<FinanceLedger, "version">> & { version?: unknown }) | null;
-  if (!book || (book.version !== 1 && book.version !== 2 && book.version !== 3) || book.currency !== "USD") {
+  if (!book || (book.version !== 1 && book.version !== 2 && book.version !== 3 && book.version !== 4) || book.currency !== "USD") {
     throw new Error("Unsupported Finance data.");
   }
-  const accounts = entries(book.accounts, (row, id) => ({ id, name: name(row.name) }));
+  const accounts = entries(book.accounts, (row, id): Account => {
+    const account: Account = { id, name: name(row.name) };
+    if (book.version !== 4) return account;
+    if (row.cashFlow !== undefined) {
+      if (typeof row.cashFlow !== "boolean") throw new Error("Invalid account type.");
+      account.cashFlow = row.cashFlow;
+    }
+    if (row.balance !== undefined) {
+      const balance = row.balance as Partial<NonNullable<Account["balance"]>> | null;
+      if (!balance || !isDateKey(balance.date) || typeof balance.amountCents !== "number" || !Number.isSafeInteger(balance.amountCents)) {
+        throw new Error("Invalid account balance.");
+      }
+      account.balance = { date: balance.date, amountCents: balance.amountCents };
+    }
+    return account;
+  });
   const accountIds = new Set(accounts.map(({ id }) => id));
   const categories = entries(book.categories, (row, id) => ({ id, name: name(row.name), kind: kind(row.kind) }));
   const categoryKinds = new Map(categories.map((item) => [item.id, item.kind]));
@@ -152,13 +185,24 @@ export function readLedger(value: unknown): FinanceLedger {
     }
     return transaction;
   });
-  const debts = entries(book.version === 3 ? book.debts : [], (row, id) => ({
+  const hasDebts = book.version === 3 || book.version === 4;
+  const debts = entries(hasDebts ? book.debts : [], (row, id) => ({
     id,
     name: name(row.name),
     balanceCents: nonnegativeInteger(row.balanceCents),
     aprBasisPoints: nonnegativeInteger(row.aprBasisPoints),
     minimumCents: nonnegativeInteger(row.minimumCents),
   }));
-  const extraPaymentCents = book.version === 3 ? nonnegativeInteger(book.extraPaymentCents) : 0;
-  return { version: 3, currency: "USD", accounts, categories, transactions, schedules, debts, extraPaymentCents };
+  const extraPaymentCents = hasDebts ? nonnegativeInteger(book.extraPaymentCents) : 0;
+  const savingsGoals = entries(book.version === 4 ? book.savingsGoals : [], (row, id): SavingsGoal => {
+    const targetCents = nonnegativeInteger(row.targetCents);
+    if (!targetCents || typeof row.emergency !== "boolean") throw new Error("Invalid savings goal.");
+    return { id, name: name(row.name), targetCents, savedCents: nonnegativeInteger(row.savedCents), emergency: row.emergency };
+  });
+  const budgets = entries(book.version === 4 ? book.budgets : [], (row, id): Budget => {
+    const limitCents = nonnegativeInteger(row.limitCents);
+    if (!limitCents || categoryKinds.get(id) !== "expense") throw new Error("Invalid expense budget.");
+    return { id, limitCents };
+  });
+  return { version: 4, currency: "USD", accounts, categories, transactions, schedules, debts, extraPaymentCents, savingsGoals, budgets };
 }
