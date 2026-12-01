@@ -1,5 +1,10 @@
 import { DEFAULT_AREAS, type AppState, type Task } from "../data";
 import { readCareer, withCareerTaskLinks } from "../career";
+import { readPortfolio, withPortfolioLinks } from "../portfolio";
+import { readMilestones, withMilestoneLinks } from "../milestones";
+import { readFitness, withFitnessLinks } from "../fitness";
+import { readNutrition } from "../nutrition";
+import { readFaith, withFaithTaskLinks } from "../faith";
 import { localDateKey } from "../helpers";
 import { withLinkedProgress } from "../progress";
 import { isScheduledTime } from "../schedule";
@@ -190,6 +195,8 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
     if (canonical) hiddenAreas.add(canonical);
   }
 
+  const career = withCareerTaskLinks(readCareer(root.career), tasks);
+  const portfolio = withPortfolioLinks(readPortfolio(root.portfolio), projects, tasks);
   return {
     state: withLinkedProgress({
       user: {
@@ -204,7 +211,12 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
       projects,
       goals,
       ideas,
-      career: withCareerTaskLinks(readCareer(root.career), tasks),
+      career,
+      portfolio,
+      milestones: withMilestoneLinks(readMilestones(root.milestones), { career, portfolio, projects, tasks }),
+      fitness: withFitnessLinks(readFitness(root.fitness), tasks),
+      nutrition: readNutrition(root.nutrition),
+      faith: withFaithTaskLinks(readFaith(root.faith), tasks),
       areas: [...areas.values()],
       hiddenAreas: [...areas.values()].filter((name) => hiddenAreas.has(name)),
       review: {
@@ -264,6 +276,10 @@ export function mergeImport(current: AppState, incoming: ImportPreview, now: Dat
   };
   const first = device.state;
   const second = imported.state;
+  const commitmentTasks = new Set(first.faith.commitments.map(({ taskId }) => taskId));
+  const bookedTasks = new Set(first.fitness.bookings.map(({ taskId }) => taskId));
+  const loggedTasks = new Set(first.fitness.workouts.map(({ taskId }) => taskId));
+  const importedPlans = new Map(second.career.studyPlans.map((plan) => [plan.id, plan]));
   const deviceAreaKeys = new Set(first.areas.map((area) => area.trim().toLowerCase()));
   const combined = parseSnapshot({
     user: first.user,
@@ -277,9 +293,33 @@ export function mergeImport(current: AppState, incoming: ImportPreview, now: Dat
     goals: merge(first.goals, second.goals),
     tasks: merge(first.tasks, second.tasks),
     ideas: merge(first.ideas, second.ideas),
+    milestones: merge(first.milestones, second.milestones),
+    faith: {
+      readingPlans: merge(first.faith.readingPlans, second.faith.readingPlans),
+      prayers: merge(first.faith.prayers, second.faith.prayers),
+      studies: merge(first.faith.studies, second.faith.studies),
+      commitments: [...first.faith.commitments, ...second.faith.commitments.filter(({ taskId }) => !commitmentTasks.has(taskId))],
+    },
+    nutrition: {
+      targets: first.nutrition.targets,
+      meals: merge(first.nutrition.meals, second.nutrition.meals),
+      groceryChecks: [...first.nutrition.groceryChecks, ...second.nutrition.groceryChecks],
+    },
+    fitness: {
+      routines: merge(first.fitness.routines, second.fitness.routines),
+      workouts: merge(first.fitness.workouts, second.fitness.workouts.filter((workout) =>
+        !workout.taskId || !loggedTasks.has(workout.taskId))),
+      weighIns: merge(first.fitness.weighIns, second.fitness.weighIns),
+      bookings: [...first.fitness.bookings, ...second.fitness.bookings.filter(({ taskId }) => !bookedTasks.has(taskId))],
+    },
+    portfolio: { ...first.portfolio, entries: merge(first.portfolio.entries, second.portfolio.entries) },
     career: {
       objectives: merge(first.career.objectives, second.career.objectives),
       certifications: merge(first.career.certifications, second.career.certifications),
+      jobApplications: merge(first.career.jobApplications, second.career.jobApplications),
+      studyPlans: merge(first.career.studyPlans.map((plan) => ({
+        ...plan, sessions: merge(plan.sessions, importedPlans.get(plan.id)?.sessions ?? []),
+      })), second.career.studyPlans),
     },
   });
   return forToday({

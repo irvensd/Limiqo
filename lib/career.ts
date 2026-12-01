@@ -17,10 +17,36 @@ export type Certification = {
   nextStudyAction: string;
   studyTaskId: string | null;
 };
-export type Career = { objectives: CareerObjective[]; certifications: Certification[] };
+export const applicationStages = [
+  { value: "saved", title: "Saved" }, { value: "applied", title: "Applied" },
+  { value: "interviewing", title: "Interviewing" }, { value: "offer", title: "Offer" },
+  { value: "accepted", title: "Accepted" }, { value: "rejected", title: "Rejected" },
+  { value: "withdrawn", title: "Withdrawn" },
+] as const;
+
+export type ApplicationStage = (typeof applicationStages)[number]["value"];
+export type JobEvent = { kind: "interview" | "follow-up"; taskId: string };
+export type JobApplication = { id: string; company: string; role: string; url: string; stage: ApplicationStage; events: JobEvent[] };
+export const studyKinds = [{ value: "skill", title: "Skill" }, { value: "course", title: "Course" }, { value: "lab", title: "Lab" }] as const;
+export const studyStatuses = [
+  { value: "planned", title: "Planned" }, { value: "in-progress", title: "In progress" }, { value: "completed", title: "Completed" },
+] as const;
+export type StudySession = { id: string; date: string; minutes: number; notes: string };
+export type StudyPlan = {
+  id: string;
+  title: string;
+  kind: (typeof studyKinds)[number]["value"];
+  status: (typeof studyStatuses)[number]["value"];
+  goal: string;
+  targetMinutes: number | null;
+  nextStudyAction: string;
+  studyTaskId: string | null;
+  sessions: StudySession[];
+};
+export type Career = { objectives: CareerObjective[]; certifications: Certification[]; jobApplications: JobApplication[]; studyPlans: StudyPlan[] };
 
 export function emptyCareer(): Career {
-  return { objectives: [], certifications: [] };
+  return { objectives: [], certifications: [], jobApplications: [], studyPlans: [] };
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -70,13 +96,84 @@ export function readCareer(value: unknown): Career {
         studyTaskId: row.studyTaskId == null ? null : field(row.studyTaskId, "Study task ID", true),
       };
     }),
+    jobApplications: rows(career.jobApplications ?? [], readJobApplication),
+    studyPlans: rows(career.studyPlans ?? [], readStudyPlan),
   };
 }
 
+export function readStudySession(row: Record<string, unknown>, id: string): StudySession {
+  const { date, minutes } = row;
+  if (!isDateKey(date)) throw new Error("Enter a session date in YYYY-MM-DD format.");
+  if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
+    throw new Error("Enter a session length from 1 to 1,440 minutes.");
+  }
+  return { id, date, minutes, notes: field(row.notes, "Session notes") };
+}
+
+export function readStudyPlan(row: Record<string, unknown>, id: string): StudyPlan {
+  const kind = studyKinds.find(({ value }) => value === row.kind)?.value;
+  const status = studyStatuses.find(({ value }) => value === row.status)?.value;
+  if (!kind || !status) throw new Error("Choose a study plan type and status.");
+  const { targetMinutes } = row;
+  if (targetMinutes !== null && (typeof targetMinutes !== "number" || !Number.isSafeInteger(targetMinutes) || targetMinutes < 1)) {
+    throw new Error("Enter a positive whole number for your study target.");
+  }
+  return {
+    id, title: field(row.title, "Study plan name", true), kind, status,
+    goal: field(row.goal, "Learning goal"), targetMinutes,
+    nextStudyAction: field(row.nextStudyAction, "Next study action"),
+    studyTaskId: row.studyTaskId == null ? null : field(row.studyTaskId, "Study task ID", true),
+    sessions: rows(row.sessions, readStudySession),
+  };
+}
+
+export function readJobApplication(row: Record<string, unknown>, id: string): JobApplication {
+  const company = field(row.company, "Company", true);
+  const role = field(row.role, "Role", true);
+  const stage = applicationStages.find(({ value }) => value === row.stage)?.value;
+  if (!stage) throw new Error("Choose an application stage.");
+  if (typeof row.url !== "string" || row.url.length > 2048) throw new Error("Invalid application link.");
+  const url = row.url.trim();
+  if (url) {
+    try {
+      const parsed = new URL(url);
+      if (!/^https?:\/\//i.test(url) || !parsed.hostname || parsed.username || parsed.password) throw new Error();
+    } catch {
+      throw new Error("Enter a full link starting with https:// or http://.");
+    }
+  }
+  if (!Array.isArray(row.events)) throw new Error("Invalid application events.");
+  const seen = new Set<string>();
+  const events = row.events.map((value): JobEvent => {
+    const event = record(value);
+    const taskId = field(event.taskId, "Calendar task ID", true);
+    if (seen.has(taskId) || (event.kind !== "interview" && event.kind !== "follow-up")) {
+      throw new Error("Invalid application event.");
+    }
+    seen.add(taskId);
+    return { taskId, kind: event.kind };
+  });
+  return { id, company, role, url, stage, events };
+}
+
+export function jobEventTitle(application: Pick<JobApplication, "company" | "role">, kind: JobEvent["kind"]) {
+  return (kind === "interview" ? "Interview" : "Follow-up") + ` · ${application.company} · ${application.role}`;
+}
+
 export function withCareerTaskLinks(career: Career, tasks: readonly { id: string }[]): Career {
-  if (!career.certifications.some(({ studyTaskId }) => studyTaskId)) return career;
+  if (!career.certifications.some(({ studyTaskId }) => studyTaskId) && !career.jobApplications.some(({ events }) => events.length)
+    && !career.studyPlans.some(({ studyTaskId }) => studyTaskId)) return career;
   const ids = new Set(tasks.map(({ id }) => id));
-  const certifications = career.certifications.map((certification) =>
-    certification.studyTaskId && !ids.has(certification.studyTaskId) ? { ...certification, studyTaskId: null } : certification);
-  return certifications.some((item, index) => item !== career.certifications[index]) ? { ...career, certifications } : career;
+  const keepTaskLink = <T extends { studyTaskId: string | null }>(item: T): T =>
+    item.studyTaskId && !ids.has(item.studyTaskId) ? { ...item, studyTaskId: null } : item;
+  const certifications = career.certifications.map(keepTaskLink);
+  const studyPlans = career.studyPlans.map(keepTaskLink);
+  const jobApplications = career.jobApplications.map((application) => {
+    const events = application.events.filter(({ taskId }) => ids.has(taskId));
+    return events.length === application.events.length ? application : { ...application, events };
+  });
+  const changed = certifications.some((item, index) => item !== career.certifications[index])
+    || jobApplications.some((item, index) => item !== career.jobApplications[index])
+    || studyPlans.some((item, index) => item !== career.studyPlans[index]);
+  return changed ? { ...career, certifications, jobApplications, studyPlans } : career;
 }

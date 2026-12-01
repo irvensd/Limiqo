@@ -193,10 +193,27 @@ export default function PlannerDataScreen() {
               {preview.state.projects.length} projects · {preview.state.goals.length} goals ·{" "}
               {preview.state.tasks.length} steps · {preview.state.ideas.length} ideas
             </Text>
-            {preview.state.career.objectives.length || preview.state.career.certifications.length ? (
+            {preview.state.career.objectives.length || preview.state.career.certifications.length
+              || preview.state.career.jobApplications.length || preview.state.career.studyPlans.length ? (
               <Text style={styles.body}>
-                {preview.state.career.objectives.length} career objectives · {preview.state.career.certifications.length} certifications
+                {preview.state.career.objectives.length} career objectives · {preview.state.career.certifications.length} certifications ·{" "}
+                {preview.state.career.jobApplications.length} applications · {preview.state.career.studyPlans.length} study plans
               </Text>
+            ) : null}
+            {preview.state.portfolio.entries.length ? (
+              <Text style={styles.body}>{preview.state.portfolio.entries.length} portfolio entries</Text>
+            ) : null}
+            {preview.state.milestones.length ? (
+              <Text style={styles.body}>{preview.state.milestones.length} milestones</Text>
+            ) : null}
+            {preview.state.fitness.routines.length || preview.state.fitness.workouts.length || preview.state.fitness.weighIns.length ? (
+              <Text style={styles.body}>{preview.state.fitness.routines.length} workout routines · {preview.state.fitness.workouts.length} workouts · {preview.state.fitness.weighIns.length} weigh-ins</Text>
+            ) : null}
+            {preview.state.nutrition.meals.length ? (
+              <Text style={styles.body}>{preview.state.nutrition.meals.length} planned meals</Text>
+            ) : null}
+            {preview.state.faith.readingPlans.length || preview.state.faith.prayers.length || preview.state.faith.studies.length || preview.state.faith.commitments.length ? (
+              <Text style={styles.body}>{preview.state.faith.readingPlans.length} reading plans · {preview.state.faith.prayers.length} prayers · {preview.state.faith.studies.length} study entries · {preview.state.faith.commitments.length} ministry commitments</Text>
             ) : null}
             {preview.notes.map((note) => <Text key={note} style={styles.body}>{note}</Text>)}
             {plannerExists ? (

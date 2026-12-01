@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { CaretLeft, CaretRight } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -11,16 +11,20 @@ import type { Task } from "@/lib/data";
 import { localDateKey } from "@/lib/helpers";
 import { formatCalendarDay, formatScheduleBlock, formatScheduleTime, shiftCalendarDay, weekDates } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
+import { isDateKey } from "@/lib/task-timing";
 
 const longDay = { weekday: "long", month: "long", day: "numeric" } as const;
 
 export default function CalendarScreen() {
   const { state, now } = useStore();
-  const { area: requestedArea } = useLocalSearchParams<{ area?: string }>();
+  const { area: requestedArea, day: requestedDay } = useLocalSearchParams<{ area?: string; day?: string }>();
   const router = useRouter();
   const today = localDateKey(now);
-  const [selectedDay, setSelectedDay] = useState(today);
+  const [selectedDay, setSelectedDay] = useState(isDateKey(requestedDay) ? requestedDay : today);
   const [editing, setEditing] = useState<"new" | Task | null>(null);
+  useEffect(() => {
+    if (isDateKey(requestedDay)) setSelectedDay(requestedDay);
+  }, [requestedDay]);
   const area = requestedArea && state.areas.includes(requestedArea) ? requestedArea : undefined;
   const params = area ? { area } : undefined;
   const days = weekDates(selectedDay);

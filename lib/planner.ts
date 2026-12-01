@@ -9,19 +9,59 @@ import {
   type TaskPlanning,
 } from "./data";
 import { localDateKey, todayIsFull, uid } from "./helpers";
-import { withCareerTaskLinks, type CareerObjective, type Certification } from "./career";
+import { jobEventTitle, withCareerTaskLinks, type CareerObjective, type Certification, type JobApplication, type JobEvent, type StudyPlan, type StudySession } from "./career";
+import { portfolioCapacityIssue, withPortfolioLinks, type PortfolioEntry, type PortfolioLimits } from "./portfolio";
+import { withMilestoneLinks, type Milestone } from "./milestones";
+import { withFitnessLinks, type Routine, type Workout, type WeighIn } from "./fitness";
+import { groceryList, reconcileGroceryChecks, type Meal, type Nutrients } from "./nutrition";
+import { faithCommitmentKinds, withFaithTaskLinks, type FaithCommitment, type FaithStudy, type Prayer, type ReadingPlan } from "./faith";
 import { withLinkedProgress } from "./progress";
-import { isScheduledTime } from "./schedule";
+import { isScheduledTime, weekDates } from "./schedule";
 import { nextTaskOccurrence, updateTaskAutomation } from "./task-automation";
 import { isDateKey, isEstimateMinutes } from "./task-timing";
 
 export type Action =
   | { type: "toggle-task"; id: string }
+  | { type: "save-reading-plan"; plan: ReadingPlan }
+  | { type: "delete-reading-plan"; id: string }
+  | { type: "set-reading-progress"; id: string; passageId: string; done: boolean }
+  | { type: "save-prayer"; prayer: Pick<Prayer, "id" | "title" | "notes"> }
+  | { type: "delete-prayer"; id: string }
+  | { type: "mark-prayed"; id: string }
+  | { type: "set-prayer-answered"; id: string; answered: boolean }
+  | { type: "save-faith-study"; study: FaithStudy }
+  | { type: "delete-faith-study"; id: string }
+  | { type: "create-faith-commitment"; commitment: FaithCommitment; title: string; timing: TaskTiming }
+  | { type: "set-nutrition-targets"; targets: Nutrients }
+  | { type: "save-meal"; meal: Meal }
+  | { type: "delete-meal"; id: string }
+  | { type: "set-grocery-check"; week: string; ingredient: string; checked: boolean }
+  | { type: "save-routine"; routine: Routine }
+  | { type: "delete-routine"; id: string }
+  | { type: "schedule-routine"; id: string; taskId: string; scheduledFor: string; planning: TaskPlanning }
+  | { type: "save-workout"; workout: Workout }
+  | { type: "delete-workout"; id: string }
+  | { type: "save-weigh-in"; weighIn: WeighIn }
+  | { type: "delete-weigh-in"; id: string }
+  | { type: "save-milestone"; milestone: Milestone }
+  | { type: "delete-milestone"; id: string }
+  | { type: "mark-milestone"; id: string; complete: boolean }
+  | { type: "save-portfolio-entry"; entry: PortfolioEntry }
+  | { type: "delete-portfolio-entry"; id: string }
+  | { type: "set-portfolio-limits"; limits: PortfolioLimits }
   | { type: "save-career-objective"; objective: CareerObjective }
   | { type: "delete-career-objective"; id: string }
   | { type: "save-certification"; certification: Omit<Certification, "studyTaskId"> }
   | { type: "delete-certification"; id: string }
   | { type: "plan-certification-study"; id: string }
+  | { type: "save-study-plan"; plan: Omit<StudyPlan, "sessions" | "studyTaskId"> }
+  | { type: "delete-study-plan"; id: string }
+  | { type: "save-study-session"; id: string; session: StudySession }
+  | { type: "delete-study-session"; id: string; sessionId: string }
+  | { type: "create-study-task"; id: string }
+  | { type: "save-job-application"; application: Omit<JobApplication, "events"> }
+  | { type: "delete-job-application"; id: string }
+  | { type: "schedule-job-event"; id: string; event: JobEvent; scheduledFor: string; planning: TaskPlanning }
   | { type: "create-project"; name: string; description: string; area: Area }
   | { type: "edit-project"; id: string; name: string; description: string; area: Area }
   | { type: "capture-task"; title: string; area?: Area; id?: string; timing?: TaskTiming }
@@ -31,7 +71,7 @@ export type Action =
   | { type: "set-daily-capacity"; minutes: number | null }
   | { type: "delete-task"; id: string }
   | { type: "set-project-status"; id: string; status: ProjectStatus }
-  | { type: "create-idea"; title: string; description: string; area: Area }
+  | { type: "create-idea"; title: string; description: string; area: Area; createArea?: boolean }
   | { type: "edit-idea"; id: string; title: string; description: string; area: Area }
   | { type: "set-idea-status"; id: string; status: IdeaStatus }
   | { type: "promote-idea"; id: string }
@@ -98,6 +138,180 @@ function reduce(
   createId: (prefix: string) => string,
 ): AppState {
   switch (action.type) {
+    case "save-reading-plan": {
+      const previous = state.faith.readingPlans.find(({ id }) => id === action.plan.id);
+      const checked = new Map(previous?.passages.map(({ id, done }) => [id, done]));
+      const passages = action.plan.passages.map((passage) => ({ ...passage, done: checked.get(passage.id) ?? passage.done }));
+      const readingPlans = upsertById(state.faith.readingPlans, { ...action.plan, passages });
+      return { ...state, faith: { ...state.faith, readingPlans } };
+    }
+    case "delete-reading-plan":
+      return { ...state, faith: { ...state.faith, readingPlans: state.faith.readingPlans.filter(({ id }) => id !== action.id) } };
+    case "set-reading-progress": {
+      const plan = state.faith.readingPlans.find(({ id }) => id === action.id);
+      if (!plan?.passages.some(({ id, done }) => id === action.passageId && done !== action.done)) return state;
+      const passages = plan.passages.map((passage) => passage.id === action.passageId ? { ...passage, done: action.done } : passage);
+      return { ...state, faith: { ...state.faith, readingPlans: upsertById(state.faith.readingPlans, { ...plan, passages }) } };
+    }
+    case "save-prayer": {
+      const previous = state.faith.prayers.find(({ id }) => id === action.prayer.id);
+      const prayer = { ...action.prayer, answered: previous?.answered ?? false, lastPrayedOn: previous?.lastPrayedOn ?? null };
+      return { ...state, faith: { ...state.faith, prayers: upsertById(state.faith.prayers, prayer) } };
+    }
+    case "delete-prayer":
+      return { ...state, faith: { ...state.faith, prayers: state.faith.prayers.filter(({ id }) => id !== action.id) } };
+    case "mark-prayed":
+    case "set-prayer-answered": {
+      const prayer = state.faith.prayers.find(({ id }) => id === action.id);
+      if (!prayer) return state;
+      const next = action.type === "mark-prayed" ? { ...prayer, lastPrayedOn: localDateKey(now) } : { ...prayer, answered: action.answered };
+      if (next.lastPrayedOn === prayer.lastPrayedOn && next.answered === prayer.answered) return state;
+      return { ...state, faith: { ...state.faith, prayers: upsertById(state.faith.prayers, next) } };
+    }
+    case "save-faith-study":
+      return { ...state, faith: { ...state.faith, studies: upsertById(state.faith.studies, action.study) } };
+    case "delete-faith-study":
+      return { ...state, faith: { ...state.faith, studies: state.faith.studies.filter(({ id }) => id !== action.id) } };
+    case "create-faith-commitment": {
+      const { commitment, timing } = action;
+      const title = action.title.trim();
+      const kind = faithCommitmentKinds.find(({ value }) => value === commitment.kind);
+      if (!title || !kind || !validTiming(timing) || state.tasks.some(({ id }) => id === commitment.taskId)) return state;
+      const area = state.areas.find((name) => name.toLowerCase() === "ministry") ?? "Ministry";
+      const workspace = reduce(state, { type: "add-area", name: area }, now, createId);
+      const captured = reduce(workspace, { type: "capture-task", id: commitment.taskId, area, title: kind.title + " · " + title, timing }, now, createId);
+      return { ...captured, faith: { ...captured.faith, commitments: [...captured.faith.commitments, commitment] } };
+    }
+    case "set-nutrition-targets":
+      return { ...state, nutrition: { ...state.nutrition, targets: action.targets } };
+    case "save-meal":
+    case "delete-meal": {
+      const meals = action.type === "save-meal" ? upsertById(state.nutrition.meals, action.meal)
+        : state.nutrition.meals.filter(({ id }) => id !== action.id);
+      return { ...state, nutrition: reconcileGroceryChecks({ ...state.nutrition, meals }) };
+    }
+    case "set-grocery-check": {
+      const { week, ingredient, checked } = action;
+      if (!isDateKey(week) || weekDates(week)[0] !== week) return state;
+      const matches = (item: { week: string; ingredient: string }) => item.week === week && item.ingredient === ingredient;
+      if (state.nutrition.groceryChecks.some(matches) === checked) return state;
+      if (checked && !groceryList(state.nutrition.meals, week).some(({ key }) => key === ingredient)) return state;
+      const groceryChecks = checked ? [...state.nutrition.groceryChecks, { week, ingredient }]
+        : state.nutrition.groceryChecks.filter((item) => !matches(item));
+      return { ...state, nutrition: { ...state.nutrition, groceryChecks } };
+    }
+    case "save-routine":
+      return { ...state, fitness: { ...state.fitness, routines: upsertById(state.fitness.routines, action.routine) } };
+    case "delete-routine":
+      return { ...state, fitness: { ...state.fitness, routines: state.fitness.routines.filter(({ id }) => id !== action.id) } };
+    case "schedule-routine": {
+      const { taskId, scheduledFor, planning } = action;
+      const routine = state.fitness.routines.find(({ id }) => id === action.id);
+      if (!routine || !isScheduledTime(scheduledFor) || state.tasks.some(({ id }) => id === taskId)) return state;
+      const area = state.areas.find((name) => name.toLowerCase() === "fitness") ?? "Fitness";
+      const workspace = reduce(state, { type: "add-area", name: area }, now, createId);
+      const captured = reduce(workspace, { type: "capture-task", id: taskId, area, title: "Workout · " + routine.name,
+        timing: { dueDate: null, estimateMinutes: routine.plannedMinutes } }, now, createId);
+      const planned = reduce(captured, { type: "schedule-task", id: taskId, scheduledFor, planning }, now, createId);
+      return { ...planned, fitness: { ...planned.fitness, bookings: [...planned.fitness.bookings, { routineId: routine.id, taskId }] } };
+    }
+    case "save-workout": {
+      const { workout } = action;
+      if (workout.taskId && state.fitness.workouts.some(({ taskId, id }) => taskId === workout.taskId && id !== workout.id)) return state;
+      const task = workout.taskId ? state.tasks.find(({ id }) => id === workout.taskId) : null;
+      const logged = { ...state, fitness: { ...state.fitness, workouts: upsertById(state.fitness.workouts, workout) } };
+      const matchingBooking = state.fitness.bookings.some(({ routineId, taskId }) => routineId === workout.routineId && taskId === workout.taskId);
+      return task && !task.done && matchingBooking ? reduce(logged, { type: "toggle-task", id: task.id }, now, createId) : logged;
+    }
+    case "delete-workout":
+      return { ...state, fitness: { ...state.fitness, workouts: state.fitness.workouts.filter(({ id }) => id !== action.id) } };
+    case "save-weigh-in":
+      return { ...state, fitness: { ...state.fitness, weighIns: upsertById(state.fitness.weighIns, action.weighIn) } };
+    case "delete-weigh-in":
+      return { ...state, fitness: { ...state.fitness, weighIns: state.fitness.weighIns.filter(({ id }) => id !== action.id) } };
+    case "save-milestone":
+      return { ...state, milestones: upsertById(state.milestones, action.milestone) };
+    case "delete-milestone":
+      return { ...state, milestones: state.milestones.filter(({ id }) => id !== action.id) };
+    case "mark-milestone": {
+      const milestone = state.milestones.find(({ id }) => id === action.id);
+      if (!milestone || milestone.taskIds.length || milestone.markedComplete === action.complete) return state;
+      return { ...state, milestones: upsertById(state.milestones, { ...milestone, markedComplete: action.complete }) };
+    }
+    case "save-portfolio-entry": {
+      const { entry } = action;
+      if (portfolioCapacityIssue(state.portfolio, entry)) return state;
+      return { ...state, portfolio: { ...state.portfolio, entries: upsertById(state.portfolio.entries, entry) } };
+    }
+    case "delete-portfolio-entry":
+      return { ...state, portfolio: { ...state.portfolio, entries: state.portfolio.entries.filter(({ id }) => id !== action.id) } };
+    case "set-portfolio-limits":
+      return { ...state, portfolio: { ...state.portfolio, limits: action.limits } };
+    case "save-study-plan": {
+      const { plan } = action;
+      const current = state.career.studyPlans.find(({ id }) => id === plan.id);
+      const studyTaskId = current?.nextStudyAction === plan.nextStudyAction ? current.studyTaskId : null;
+      const studyPlans = upsertById(state.career.studyPlans, { ...plan, studyTaskId, sessions: current?.sessions ?? [] });
+      return { ...state, career: { ...state.career, studyPlans } };
+    }
+    case "delete-study-plan":
+      return { ...state, career: { ...state.career, studyPlans: state.career.studyPlans.filter(({ id }) => id !== action.id) } };
+    case "save-study-session":
+    case "delete-study-session": {
+      const plan = state.career.studyPlans.find(({ id }) => id === action.id);
+      if (!plan) return state;
+      const sessions = action.type === "save-study-session" ? upsertById(plan.sessions, action.session)
+        : plan.sessions.filter(({ id }) => id !== action.sessionId);
+      const studyPlans = upsertById(state.career.studyPlans, { ...plan, sessions });
+      return { ...state, career: { ...state.career, studyPlans } };
+    }
+    case "create-study-task": {
+      const plan = state.career.studyPlans.find(({ id }) => id === action.id);
+      if (!plan?.nextStudyAction || plan.status === "completed" || state.tasks.some(({ id }) => id === plan.studyTaskId)) return state;
+      const area = state.areas.find((item) => item.toLowerCase() === "learning") ?? "Learning";
+      const studyTaskId = createId("t");
+      const workspace = reduce(state, { type: "add-area", name: area }, now, createId);
+      const captured = reduce(workspace, { type: "capture-task", id: studyTaskId, area, title: plan.nextStudyAction }, now, createId);
+      if (captured === workspace) return state;
+      const studyPlans = upsertById(captured.career.studyPlans, { ...plan, studyTaskId });
+      return { ...captured, career: { ...captured.career, studyPlans } };
+    }
+    case "save-job-application": {
+      const { application } = action;
+      const previous = state.career.jobApplications.find(({ id }) => id === application.id);
+      const events = previous?.events ?? [];
+      const jobApplications = upsertById(state.career.jobApplications, { ...application, events });
+      if (!previous || (previous.company === application.company && previous.role === application.role)) {
+        return { ...state, career: { ...state.career, jobApplications } };
+      }
+      const kinds = new Map(events.map(({ kind, taskId }) => [taskId, kind]));
+      const tasks = state.tasks.map((task) => {
+        const kind = kinds.get(task.id);
+        return kind && task.title === jobEventTitle(previous, kind) ? { ...task, title: jobEventTitle(application, kind) } : task;
+      });
+      return { ...state, tasks, career: { ...state.career, jobApplications } };
+    }
+    case "delete-job-application": {
+      const application = state.career.jobApplications.find(({ id }) => id === action.id);
+      if (!application) return state;
+      const linkedIds = new Set(application.events.map(({ taskId }) => taskId));
+      return {
+        ...state,
+        tasks: state.tasks.filter(({ id }) => !linkedIds.has(id)),
+        career: { ...state.career, jobApplications: state.career.jobApplications.filter(({ id }) => id !== action.id) },
+      };
+    }
+    case "schedule-job-event": {
+      const application = state.career.jobApplications.find(({ id }) => id === action.id);
+      const { event, scheduledFor, planning } = action;
+      if (!application || !isScheduledTime(scheduledFor) || state.tasks.some(({ id }) => id === event.taskId)) return state;
+      const area = state.areas.find((item) => item.toLowerCase() === "career") ?? "Career";
+      const workspace = reduce(state, { type: "add-area", name: area }, now, createId);
+      const captured = reduce(workspace, { type: "capture-task", id: event.taskId, area, title: jobEventTitle(application, event.kind) }, now, createId);
+      const planned = reduce(captured, { type: "schedule-task", id: event.taskId, scheduledFor, planning }, now, createId);
+      const jobApplications = upsertById(planned.career.jobApplications, { ...application, events: [...application.events, event] });
+      return { ...planned, career: { ...planned.career, jobApplications } };
+    }
     case "save-career-objective":
       return { ...state, career: { ...state.career, objectives: upsertById(state.career.objectives, action.objective) } };
     case "delete-career-objective":
@@ -136,10 +350,16 @@ function reduce(
         today: task.today && !(task.done && full),
         ...(created && task.automation ? { automation: { ...task.automation, nextId: created.id } } : {}),
       } : task);
-      return {
-        ...state,
-        tasks: created ? [created, ...tasks] : tasks,
-      };
+      if (!created) return { ...state, tasks };
+      const jobApplications = state.career.jobApplications.map((application) => {
+        const event = application.events.find(({ taskId }) => taskId === current.id);
+        return event ? { ...application, events: [...application.events, { ...event, taskId: created.id }] } : application;
+      });
+      const booking = state.fitness.bookings.find(({ taskId }) => taskId === current.id);
+      const fitness = booking ? { ...state.fitness, bookings: [...state.fitness.bookings, { ...booking, taskId: created.id }] } : state.fitness;
+      const commitment = state.faith.commitments.find(({ taskId }) => taskId === current.id);
+      const faith = commitment ? { ...state.faith, commitments: [...state.faith.commitments, { ...commitment, taskId: created.id }] } : state.faith;
+      return { ...state, tasks: [created, ...tasks], career: { ...state.career, jobApplications }, fitness, faith };
     }
     case "capture-task":
     case "create-project-task": {
@@ -255,14 +475,18 @@ function reduce(
     case "create-idea": {
       const title = action.title.trim();
       if (!title) return state;
+      const workspace = action.createArea ? reduce(state, { type: "add-area", name: action.area }, now, createId) : state;
+      const area = action.createArea
+        ? workspace.areas.find((name) => name.toLowerCase() === action.area.trim().toLowerCase()) ?? workspace.areas[0]
+        : resolveArea(state, action.area);
       return {
-        ...state,
+        ...workspace,
         ideas: [
           {
             id: createId("i"),
             title,
             description: action.description.trim() || "Good ideas do not have to become commitments.",
-            area: resolveArea(state, action.area),
+            area,
             status: "quarantined",
             capturedAt: now.toISOString(),
           },
@@ -578,7 +802,15 @@ export function plannerReducer(
   const next = reduce(state, action, now, createId);
   if (next === state) return state;
   const career = next.tasks === state.tasks ? next.career : withCareerTaskLinks(next.career, next.tasks);
-  return withLinkedProgress(career === next.career ? next : { ...next, career });
+  const portfolio = next.portfolio === state.portfolio && next.projects === state.projects && next.tasks === state.tasks
+    ? next.portfolio : withPortfolioLinks(next.portfolio, next.projects, next.tasks);
+  const milestones = next.milestones === state.milestones && next.career === state.career && next.portfolio === state.portfolio
+    && next.projects === state.projects && next.tasks === state.tasks
+    ? next.milestones : withMilestoneLinks(next.milestones, next);
+  const fitness = next.fitness === state.fitness && next.tasks === state.tasks ? next.fitness : withFitnessLinks(next.fitness, next.tasks);
+  const faith = next.tasks === state.tasks ? next.faith : withFaithTaskLinks(next.faith, next.tasks);
+  return withLinkedProgress(career === next.career && portfolio === next.portfolio && milestones === next.milestones && fitness === next.fitness && faith === next.faith
+    ? next : { ...next, career, portfolio, milestones, fitness, faith });
 }
 
 export function advanceDay(state: AppState, now: Date): AppState {

@@ -6,6 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import ActionChip from "@/components/ActionChip";
 import FilterChoices from "@/components/FilterChoices";
 import FormModal from "@/components/FormModal";
+import MilestoneLink from "@/components/MilestoneLink";
 import PrimaryButton from "@/components/PrimaryButton";
 import ScreenHead from "@/components/ScreenHead";
 import { SectionLabel, Subtitle, Title } from "@/components/Type";
@@ -42,7 +43,28 @@ export default function CareerScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ScreenHead kicker="Life" parent="/(tabs)/life" />
         <Title>Career</Title>
-        <Subtitle>Set your career targets and keep your next study action in view.</Subtitle>
+        <Subtitle>Track your career goals, job search, and certifications.</Subtitle>
+        <View style={styles.section}>
+          <Link href="/job-applications" asChild>
+            <Pressable style={styles.card}>
+              <View style={styles.cardHead}>
+                <Text style={styles.heading}>Job applications</Text>
+                <ArrowUpRight size={17} color={colors.primary} />
+              </View>
+              <Text style={styles.detail}>Track stages, interviews, and follow-ups</Text>
+            </Pressable>
+          </Link>
+          <Link href="/learning" asChild>
+            <Pressable style={styles.card}>
+              <View style={styles.cardHead}>
+                <Text style={styles.heading}>Learning</Text>
+                <ArrowUpRight size={17} color={colors.primary} />
+              </View>
+              <Text style={styles.detail}>Study plans, session logs, and progress</Text>
+            </Pressable>
+          </Link>
+          <MilestoneLink scope={{ kind: "career" }} owner="Career portfolio" />
+        </View>
         <View style={styles.section}>
           <View style={styles.row}>
             <SectionLabel>Career objectives</SectionLabel>
@@ -50,15 +72,16 @@ export default function CareerScreen() {
           </View>
           {!objectives.length ? <Text style={styles.detail}>Start with a career objective, then add a target role or annual salary goal.</Text> : null}
           {objectives.map((objective) => (
-            <Pressable key={objective.id} accessibilityRole="button" accessibilityLabel={"Edit objective " + objective.title}
-              style={styles.card} onPress={() => setEditor({ type: "objective", entry: objective })}>
-              <View style={styles.cardHead}>
+            <View key={objective.id} style={styles.card}>
+              <Pressable accessibilityRole="button" accessibilityLabel={"Edit objective " + objective.title}
+                style={styles.cardHead} onPress={() => setEditor({ type: "objective", entry: objective })}>
                 <Text style={styles.heading}>{objective.title}</Text>
                 <PencilSimple size={17} color={colors.mutedForeground} />
-              </View>
+              </Pressable>
               {objective.targetRole ? <Text style={styles.detail}>Target role · {objective.targetRole}</Text> : null}
               {objective.salaryCents !== null ? <Text style={styles.value}>{formatMoney(objective.salaryCents)} USD / year</Text> : null}
-            </Pressable>
+              <MilestoneLink scope={{ kind: "objective", id: objective.id }} owner={objective.title} />
+            </View>
           ))}
         </View>
         <View style={styles.section}>
@@ -85,6 +108,7 @@ export default function CareerScreen() {
                     </Text>
                   ) : null}
                 </View>
+                <MilestoneLink scope={{ kind: "certification", id: certification.id }} owner={certification.name} />
                 {certification.status !== "earned" && certification.nextStudyAction ? (
                   <View style={styles.study}>
                     <Text style={styles.detail}>{task?.done ? "Study action completed" : "Next study action"}</Text>

@@ -875,6 +875,481 @@ def check_career_workspace(browser):
     print("PASS Career objectives, salary goals, certifications, linked study actions and planner backup")
 
 
+def check_job_applications(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.install(time=datetime(2026, 12, 2, 14, 30, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        page.get_by_label(label, exact=True).fill(value)
+
+    page.get_by_placeholder("Your name").fill("Job tracker tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.locator('a[href="/life"]').filter(visible=True).click()
+    page.locator('a[href="/career"]').filter(visible=True).click()
+    page.locator('a[href="/job-applications"]').filter(visible=True).click()
+
+    button("Add application").click()
+    fill("Company", "Nimbus")
+    fill("Role", "Platform Engineer")
+    fill("Application link", "javascript:alert(1)")
+    button("Applied").click()
+    button("Save application").click()
+    expect(text(page, "Enter a full link starting with https:// or http://.")).to_be_visible()
+    fill("Application link", "https://example.com/jobs/1")
+    button("Save application").click()
+    expect(text(page, "Applied")).to_be_visible()
+    expect(page.get_by_role("link", name="Open application link")).to_be_visible()
+
+    button("Schedule interview").click()
+    fill("Start time", "9:00 AM")
+    page.get_by_label("Scheduled task reminder", exact=True).get_by_role("button", name="10 min before", exact=True).click()
+    button("Save schedule").click()
+    expect(text(page, "Dec 2, 2026 · 9:00 AM")).to_be_visible()
+
+    button("Schedule follow-up").click()
+    field = page.get_by_label("Scheduled date", exact=True)
+    field.click()
+    field.press("Control+a")
+    page.keyboard.insert_text("2026-12-04")
+    expect(field).to_have_value("2026-12-04")
+    fill("Start time", "1:00 PM")
+    button("Save schedule").click()
+    expect(text(page, "Dec 4, 2026 · 1:00 PM")).to_be_visible()
+
+    page.get_by_label("View follow-up for Nimbus in Calendar", exact=True).click()
+    expect(button("1:00 PM, Follow-up · Nimbus · Platform Engineer")).to_be_visible()
+    page.get_by_role("button", name="Wednesday, December 2, 2026, 1 scheduled task", exact=True).click()
+    button("9:00 AM, Interview · Nimbus · Platform Engineer").click()
+    fill("Start time", "9:10 AM")
+    button("Save schedule").click()
+    expect(button("9:10 AM, Interview · Nimbus · Platform Engineer")).to_be_visible()
+
+    page.goto(BASE + "/job-applications")
+    expect(text(page, "Dec 2, 2026 · 9:10 AM")).to_be_visible()
+    button("Edit application for Nimbus Platform Engineer").click()
+    expect(page.get_by_label("Application link", exact=True)).to_have_value("https://example.com/jobs/1")
+    button("Interviewing").click()
+    button("Save application").click()
+    expect(text(page, "Interviewing")).to_be_visible()
+
+    page.clock.fast_forward(21 * 60 * 1000)
+    expect(text(page, "Scheduled task reminder · Interview · Nimbus · Platform Engineer")).to_have_count(0)
+    page.clock.fast_forward(10 * 60 * 1000)
+    expect(text(page, "Scheduled task reminder · Interview · Nimbus · Platform Engineer")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS job application stages, URL validation, Calendar scheduling, rescheduling and reminder delivery")
+
+
+def check_learning_workspace(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 17, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        page.get_by_label(label, exact=True).fill(value)
+
+    page.get_by_placeholder("Your name").fill("Learning tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    for path in ("life", "career", "learning"):
+        page.locator(f'a[href="/{path}"]').filter(visible=True).click()
+
+    button("Add study plan").click()
+    fill("Study plan name", "SQL practice")
+    button("Lab").click()
+    button("In progress").click()
+    fill("Learning goal", "Get comfortable with joins")
+    fill("Target minutes (optional)", "120")
+    fill("Next study action", "Practice a left join")
+    button("Save study plan").click()
+    expect(text(page, "Lab · In progress")).to_be_visible()
+
+    button("Log session").click()
+    fill("Minutes studied", "0")
+    button("Save session").click()
+    expect(text(page, "Enter a session length from 1 to 1,440 minutes.")).to_be_visible()
+    fill("Minutes studied", "30")
+    fill("Session notes", "Practiced inner joins")
+    button("Save session").click()
+    expect(text(page, "30 of 120 min logged · 1 session")).to_be_visible()
+    expect(page.get_by_role("progressbar", name="Study time progress")).to_have_attribute("aria-valuenow", "25")
+
+    button("Create study task").click()
+    button("Add to Today").click()
+    page.get_by_role("link", name="View on Today").click()
+    expect(text(page, "Practice a left join")).to_have_count(1)
+    button("Complete task").click()
+
+    page.goto(BASE + "/learning")
+    expect(text(page, "Study action completed")).to_be_visible()
+    expect(text(page, "Practiced inner joins")).to_be_visible()
+    button("Edit study session on 2026-12-01 for SQL practice").click()
+    fill("Minutes studied", "45")
+    button("Save session").click()
+    expect(text(page, "45 of 120 min logged · 1 session")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS learning plans, session progress, linked study task, Today and reload")
+
+
+def check_business_portfolio(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    requests = guard_network(context)
+    page = context.new_page()
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        page.get_by_label(label, exact=True).fill(value)
+
+    page.get_by_placeholder("Your name").fill("Portfolio tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.evaluate("""key => {
+      const doc = JSON.parse(localStorage.getItem(key));
+      doc.state.projects = [{ id: 'p-studio', name: 'Studio launch', description: '', area: 'Product', status: 'active', progress: 0 }];
+      doc.state.tasks = [
+        { id: 'ship', title: 'Ship onboarding', area: 'Product', projectId: 'p-studio', goalId: null, done: false, today: false, order: 1 },
+        { id: 'backups', title: 'Verify backups', area: 'Product', projectId: null, goalId: null, done: false, today: false, order: 2 }
+      ];
+      localStorage.setItem(key, JSON.stringify(doc));
+    }""", PLANNER_KEY)
+    page.reload()
+    page.locator('a[href="/life"]').filter(visible=True).click()
+    page.locator('a[href="/portfolio"]').filter(visible=True).click()
+
+    button("Set limits").click()
+    fill("Weekly time limit (minutes)", "240")
+    fill("Concurrent commitment limit", "1")
+    button("Save limits").click()
+    button("Add venture or product").click()
+    fill("Name", "Studio tools")
+    button("Software product").click()
+    fill("Weekly allocation (minutes)", "180")
+    fill("Maintenance responsibilities", "Rotate the backup keys")
+    button("Link projects and tasks (0)").click()
+    page.get_by_role("checkbox", name="Project Studio launch", exact=True).click()
+    page.get_by_role("checkbox", name="Task Verify backups", exact=True).click()
+    button("Save entry").click()
+    expect(text(page, "3 hr of 4 hr reserved per week")).to_be_visible()
+    expect(text(page, "Software product · Active")).to_be_visible()
+    expect(page.get_by_role("link", name="Studio launch", exact=True)).to_be_visible()
+    expect(button("Open linked task Ship onboarding")).to_be_visible()
+    expect(button("Open linked task Verify backups")).to_be_visible()
+    expect(text(page, "Rotate the backup keys")).to_be_visible()
+
+    button("Add venture or product").click()
+    fill("Name", "Analytics studio")
+    fill("Weekly allocation (minutes)", "90")
+    button("Save entry").click()
+    expect(text(page, "This would exceed your weekly portfolio time limit.")).to_be_visible()
+    fill("Weekly allocation (minutes)", "30")
+    button("Save entry").click()
+    expect(text(page, "This would exceed your concurrent commitment limit.")).to_be_visible()
+    button("Save as an idea instead").click()
+    expect(page.get_by_placeholder("Name it. Do not build it yet.")).to_have_value("Analytics studio")
+    button("Quarantine it").click()
+    page.get_by_role("link", name="Review business ideas").click()
+    expect(text(page, "Analytics studio")).to_be_visible()
+    page.goto(BASE + "/portfolio")
+    expect(text(page, "3 hr of 4 hr reserved per week")).to_be_visible()
+    expect(button("Edit portfolio entry Analytics studio")).to_have_count(0)
+    button("Edit portfolio entry Studio tools").click()
+    button("Paused").click()
+    button("Save entry").click()
+    expect(text(page, "0 min of 4 hr reserved per week")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS portfolio links, weekly and concurrent limits, draft quarantine and released capacity")
+
+
+def check_milestones(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 17, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def set_date(value):
+        field = page.get_by_label("Target date", exact=True)
+        field.click()
+        field.press("Control+a")
+        page.keyboard.insert_text(value)
+        expect(field).to_have_value(value)
+
+    page.get_by_placeholder("Your name").fill("Milestone tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.evaluate("""key => {
+      const doc = JSON.parse(localStorage.getItem(key));
+      doc.state.career.certifications = [{
+        id: 'cert', name: 'Security+', status: 'studying', examDate: null, nextStudyAction: '', studyTaskId: null
+      }];
+      doc.state.projects = [{ id: 'release', name: 'Studio release', status: 'active', progress: 0, description: '', area: 'Product' }];
+      doc.state.tasks = [{ id: 'study', title: 'Complete practice test', area: 'Career',
+        projectId: null, goalId: null, done: false, today: false, order: 1 }];
+      localStorage.setItem(key, JSON.stringify(doc));
+    }""", PLANNER_KEY)
+    page.goto(BASE + "/career")
+    page.get_by_role("link", name="Milestones for Security+", exact=True).click()
+    button("Add milestone").click()
+    page.get_by_label("Milestone name", exact=True).fill("Ready for exam")
+    expect(button("Security+")).to_be_visible()
+    set_date("2026-12-04")
+    button("Link tasks (0)").click()
+    page.get_by_role("checkbox", name="Task Complete practice test", exact=True).click()
+    button("Save milestone").click()
+    expect(text(page, "Due next")).to_be_visible()
+    expect(text(page, "0 of 1 tasks complete")).to_be_visible()
+    expect(text(page, "Security+ · Target Dec 4, 2026")).to_be_visible()
+
+    page.get_by_role("link", name="All milestones", exact=True).click()
+    button("Add milestone").click()
+    page.get_by_label("Milestone name", exact=True).fill("Release approved")
+    button("Project").click()
+    button("Studio release").click()
+    set_date("2026-11-30")
+    button("Save milestone").click()
+    expect(text(page, "Overdue")).to_be_visible()
+    expect(text(page, "Studio release · Target Nov 30, 2026")).to_be_visible()
+
+    page.get_by_role("checkbox", name="Complete practice test", exact=True).click()
+    button("Completed").click()
+    expect(text(page, "1 of 1 tasks complete")).to_be_visible()
+    expect(text(page, "Release approved")).to_have_count(0)
+    page.reload()
+    expect(text(page, "1 of 1 tasks complete")).to_be_visible()
+    button("Mark milestone complete").click()
+    button("Completed").click()
+    expect(text(page, "Release approved")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS scoped milestones, overdue and due-next dates, linked task progress and completed history")
+
+
+def check_fitness_workspace(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 17, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        page.get_by_label(label, exact=True).fill(value)
+
+    page.get_by_placeholder("Your name").fill("Fitness tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.locator('a[href="/life"]').filter(visible=True).click()
+    page.locator('a[href="/fitness"]').filter(visible=True).click()
+    button("Add routine").click()
+    fill("Routine name", "Strength A")
+    fill("Exercises (one per line)", "Squat\nRow")
+    fill("Weekly workout goal", "2")
+    fill("Planned duration (minutes)", "45")
+    button("Save routine").click()
+    expect(text(page, "0 of 2 workouts this week")).to_be_visible()
+
+    button("Schedule workout").click()
+    fill("Start time", "6:00 PM")
+    button("Weekly").click()
+    page.get_by_label("Scheduled task reminder", exact=True).get_by_role("button", name="10 min before", exact=True).click()
+    button("Save schedule").click()
+    page.get_by_role("link", name="View in Calendar", exact=True).click()
+    expect(button("6:00 PM, Workout · Strength A")).to_be_visible()
+    page.goto(BASE + "/fitness")
+
+    button("Log scheduled workout").click()
+    expect(page.get_by_label("Exercise 1", exact=True)).to_have_value("Squat")
+    expect(page.get_by_label("Exercise 2", exact=True)).to_have_value("Row")
+    fill("Reps 1", "8")
+    fill("Weight 1 (optional)", "65.5")
+    fill("Reps 2", "10")
+    button("Add set").click()
+    fill("Reps 3", "9")
+    fill("Weight 3 (optional)", "25")
+    button("Save workout").click()
+    expect(text(page, "Squat · 8 reps · 65.5 lb")).to_be_visible()
+    expect(text(page, "Row · 10 reps")).to_be_visible()
+    expect(text(page, "Row · 9 reps · 25 lb")).to_be_visible()
+    button("Routines").click()
+    expect(text(page, "1 of 2 workouts this week")).to_be_visible()
+    expect(text(page, "1 workout day in the past 4 weeks")).to_be_visible()
+    expect(text(page, "Dec 8, 2026 · 6:00 PM")).to_be_visible()
+
+    button("Body weight").click()
+    button("Log body weight").click()
+    fill("Body weight", "78.4")
+    button("kg").click()
+    button("Save weigh-in").click()
+    expect(text(page, "78.4 kg")).to_be_visible()
+    page.reload()
+    button("Body weight").click()
+    expect(text(page, "78.4 kg")).to_be_visible()
+    button("Workout history").click()
+    expect(text(page, "Squat · 8 reps · 65.5 lb")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS Fitness routines, Calendar scheduling, sets, weekly goal, recurrence, body weight and reload")
+
+
+def check_nutrition_workspace(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 17, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        page.get_by_label(label, exact=True).fill(value)
+
+    page.get_by_placeholder("Your name").fill("Nutrition tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.locator('a[href="/life"]').filter(visible=True).click()
+    page.locator('a[href="/nutrition"]').filter(visible=True).click()
+    button("Set targets").click()
+    fill("Calories (kcal)", "2100")
+    fill("Protein (g)", "120")
+    button("Save targets").click()
+    expect(text(page, "2100 kcal target")).to_be_visible()
+
+    button("Add meal").click()
+    fill("Meal name", "Vegetable rice bowl")
+    fill("Ingredients (one per line)", "Brown rice\nBell pepper")
+    button("Nutrition estimates (optional)").click()
+    fill("Calories (kcal)", "500")
+    fill("Protein (g)", "22")
+    button("Save meal").click()
+    expect(text(page, "500 / 2100 kcal")).to_be_visible()
+    expect(text(page, "22 / 120 g")).to_be_visible()
+
+    button("Wednesday, December 2, 2026").click()
+    expect(text(page, "No meals planned for this day.")).to_be_visible()
+    button("Add meal").click()
+    fill("Meal name", "Chicken bowl")
+    button("Lunch").click()
+    fill("Ingredients (one per line)", " brown  rice \nChicken")
+    button("Save meal").click()
+    expect(text(page, "Chicken bowl")).to_be_visible()
+    button("Groceries").click()
+    rice = page.get_by_role("checkbox", name="Brown rice", exact=True)
+    expect(rice).to_have_count(1)
+    expect(text(page, "In 2 meals")).to_be_visible()
+    rice.click()
+    expect(rice).to_have_attribute("aria-checked", "true")
+    expect(text(page, "1 of 3 checked")).to_be_visible()
+    button("Next meal week").click()
+    expect(text(page, "Add ingredients to this week’s meals to build your grocery list.")).to_be_visible()
+    button("This week").click()
+    expect(rice).to_have_attribute("aria-checked", "true")
+
+    page.reload()
+    expect(text(page, "500 / 2100 kcal")).to_be_visible()
+    button("Groceries").click()
+    expect(rice).to_have_attribute("aria-checked", "true")
+    assert not requests, requests
+    context.close()
+    print("PASS Nutrition targets, weekly meals, deduplicated groceries, checkoffs and reload")
+
+
+def check_faith_workspace(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 17, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        page.get_by_label(label, exact=True).fill(value)
+
+    page.get_by_placeholder("Your name").fill("Faith tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.locator('a[href="/life"]').filter(visible=True).click()
+    page.locator('a[href="/faith"]').filter(visible=True).click()
+
+    button("Add reading plan").click()
+    fill("Reading plan name", "Gospel of John")
+    fill("Passages (one per line)", "John 1\nJohn 2")
+    button("Save reading plan").click()
+    page.get_by_role("checkbox", name="John 1", exact=True).click()
+    expect(text(page, "1 of 2 passages read")).to_be_visible()
+    button("Edit reading plan Gospel of John").click()
+    fill("Passages (one per line)", "John 1\nJohn 2\nJohn 3")
+    button("Save reading plan").click()
+    expect(text(page, "1 of 3 passages read")).to_be_visible()
+
+    button("Prayer").click()
+    button("Add prayer").click()
+    fill("Prayer request", "Family travel")
+    fill("Prayer notes", "Remember the trip this week.")
+    button("Save prayer").click()
+    button("Mark prayed today").click()
+    expect(text(page, "Prayed today")).to_be_visible()
+    button("Mark answered").click()
+    expect(text(page, "Answered")).to_be_visible()
+
+    button("Study & practice").click()
+    for kind, title in (("Scripture study", "Read the prologue"), ("Apologetics practice", "Practice explaining hope")):
+        button("Add study entry").click()
+        fill("Study topic", title)
+        button(kind).click()
+        fill("Reference or resource (optional)", "John 1")
+        fill("Study notes", "Write a short reflection.")
+        button("Save study entry").click()
+        expect(text(page, title)).to_be_visible()
+
+    button("Commitments").click()
+    button("Add commitment").click()
+    fill("Commitment name", "Sunday outline")
+    fill("Time estimate (minutes)", "30")
+    button("Add to Plan").click()
+    expect(text(page, "Sermon preparation · Sunday outline")).to_be_visible()
+    page.get_by_role("link", name="Open ministry plan", exact=True).click()
+    expect(text(page, "Sermon preparation · Sunday outline")).to_be_visible()
+
+    page.goto(BASE + "/faith")
+    expect(text(page, "1 of 3 passages read")).to_be_visible()
+    button("Commitments").click()
+    button("Schedule").click()
+    fill("Start time", "2:00 PM")
+    button("Save schedule").click()
+    expect(text(page, "Dec 1, 2026 · 2:00 PM")).to_be_visible()
+    page.get_by_role("link", name="View in Calendar", exact=True).click()
+    expect(button("2:00 PM, Sermon preparation · Sunday outline")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS Faith reading progress, prayer activity, study and practice logs, Plan and Calendar")
+
+
 def migrate_and_restore(browser):
     context = browser.new_context(viewport={"width": 430, "height": 900})
     requests = guard_network(context)
@@ -1059,6 +1534,13 @@ with sync_playwright() as playwright:
     check_finance_forecast_and_recovery(browser)
     compare_debt_payoff(browser)
     check_career_workspace(browser)
+    check_job_applications(browser)
+    check_learning_workspace(browser)
+    check_business_portfolio(browser)
+    check_milestones(browser)
+    check_fitness_workspace(browser)
+    check_nutrition_workspace(browser)
+    check_faith_workspace(browser)
     migrate_and_restore(browser)
     retry_failed_write(browser)
     preserve_unreadable_storage(browser)

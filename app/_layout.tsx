@@ -73,6 +73,13 @@ export default function RootLayout() {
                 <Stack.Screen name="project/[id]" />
                 <Stack.Screen name="finance" />
                 <Stack.Screen name="career" />
+                <Stack.Screen name="job-applications" />
+                <Stack.Screen name="learning" />
+                <Stack.Screen name="portfolio" />
+                <Stack.Screen name="milestones" />
+                <Stack.Screen name="fitness" />
+                <Stack.Screen name="nutrition" />
+                <Stack.Screen name="faith" />
                 <Stack.Screen name="settings" />
                 <Stack.Screen name="data" />
               </Stack>

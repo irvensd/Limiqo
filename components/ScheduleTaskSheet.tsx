@@ -12,10 +12,12 @@ import { emptyPlanning } from "@/lib/task-automation";
 import { useStore } from "@/lib/store";
 import { isDateKey } from "@/lib/task-timing";
 
-export default function ScheduleTaskSheet({ day, available, task, onClose, onSave }: {
+export default function ScheduleTaskSheet({ day, available, task, onCreate, heading, onClose, onSave }: {
   day: string;
   available: Task[];
   task?: Task;
+  heading?: string;
+  onCreate?: (scheduledFor: string, planning: TaskPlanning) => Promise<boolean>;
   onClose: () => void;
   onSave: (day: string) => void;
 }) {
@@ -36,7 +38,10 @@ export default function ScheduleTaskSheet({ day, available, task, onClose, onSav
     if (!selected || saving.current) return;
     saving.current = true;
     try {
-      if (await dispatch({ type: "schedule-task", id: selected.id, scheduledFor, planning: scheduledFor ? planning : undefined })) {
+      const saved = onCreate
+        ? Boolean(scheduledFor && await onCreate(scheduledFor, planning))
+        : await dispatch({ type: "schedule-task", id: selected.id, scheduledFor, planning: scheduledFor ? planning : undefined });
+      if (saved) {
         onSave(scheduledFor?.slice(0, 10) ?? day);
       }
     } finally {
@@ -50,7 +55,7 @@ export default function ScheduleTaskSheet({ day, available, task, onClose, onSav
   }
 
   return (
-    <FormModal open title="Calendar" heading={selected ? "Set task time" : "Choose a task"} onClose={onClose}>
+    <FormModal open title="Calendar" heading={heading ?? (onCreate ? "Schedule application event" : selected ? "Set task time" : "Choose a task")} onClose={onClose}>
       {selected ? (
         <>
           <View style={styles.taskSummary}>
@@ -80,7 +85,8 @@ export default function ScheduleTaskSheet({ day, available, task, onClose, onSav
           {conflicts.length ? <Text accessibilityRole="alert" style={fieldStyles.hint}>
             Overlaps with {conflicts.map((item) => item.title).join(", ")}.
           </Text> : null}
-          <TaskPlanningFields planning={planning} onChange={setPlanning} hasSchedule hasDeadline={Boolean(selected.dueDate)} />
+          <TaskPlanningFields planning={planning} onChange={setPlanning} hasSchedule hasDeadline={Boolean(selected.dueDate)}
+            initiallyOpen={Boolean(onCreate)} />
           <SheetActions confirmLabel={conflicts.length ? "Save despite overlap" : "Save schedule"} onCancel={onClose} onConfirm={save} />
           {task?.scheduledFor ? (
             <Pressable accessibilityRole="button" style={styles.action} onPress={() => changeSchedule(null)}>

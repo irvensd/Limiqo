@@ -16,14 +16,15 @@ const reminders = [
   { value: "60", title: "1 hour before" }, { value: "1440", title: "1 day before" },
 ];
 
-export default function TaskPlanningFields({ planning, onChange, hasSchedule, hasDeadline }: {
+export default function TaskPlanningFields({ planning, onChange, hasSchedule, hasDeadline, initiallyOpen = false }: {
   planning: TaskPlanning;
   onChange: (value: TaskPlanning) => void;
   hasSchedule: boolean;
   hasDeadline: boolean;
+  initiallyOpen?: boolean;
 }) {
   const { state } = useStore();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const [enabling, setEnabling] = useState(false);
   const [message, setMessage] = useState("");
   if (!hasSchedule && !hasDeadline) return null;

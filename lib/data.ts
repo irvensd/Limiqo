@@ -1,5 +1,10 @@
 import { localDateKey } from "./helpers";
 import { emptyCareer, type Career } from "./career";
+import { emptyPortfolio, type Portfolio } from "./portfolio";
+import type { Milestone } from "./milestones";
+import { emptyFitness, type Fitness } from "./fitness";
+import { emptyNutrition, type Nutrition } from "./nutrition";
+import { emptyFaith, type Faith } from "./faith";
 
 export const DEFAULT_AREAS = ["Career", "Product", "Fitness", "Ministry", "Life"] as const;
 export type Area = string;
@@ -77,6 +82,11 @@ export type AppState = {
   ideas: Idea[];
   goals: Goal[];
   career: Career;
+  portfolio: Portfolio;
+  milestones: Milestone[];
+  fitness: Fitness;
+  nutrition: Nutrition;
+  faith: Faith;
   areas: string[];
   hiddenAreas: string[];
   review: {
@@ -96,6 +106,11 @@ export function createSeed(name = "", now = new Date()): AppState {
     ideas: [],
     goals: [],
     career: emptyCareer(),
+    portfolio: emptyPortfolio(),
+    milestones: [],
+    fitness: emptyFitness(),
+    nutrition: emptyNutrition(),
+    faith: emptyFaith(),
     review: {
       clearedInbox: false,
       choseTomorrow: false,

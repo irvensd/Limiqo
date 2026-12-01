@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "expo-router";
-import { ArrowUpRight, Briefcase, PencilSimple, Wallet } from "phosphor-react-native";
+import { ArrowUpRight, BookOpen, Briefcase, ForkKnife, PencilSimple, Stack, Target, Wallet } from "phosphor-react-native";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import CommandPage from "@/components/CommandPage";
 import FilterChoices from "@/components/FilterChoices";
@@ -76,6 +76,56 @@ export default function LifeScreen() {
               <Text style={styles.detail}>Objectives, salary goals, and certifications</Text>
             </View>
             <ArrowUpRight size={16} color={colors.accent} />
+          </Pressable>
+        </Link>
+        <Link href="/portfolio" asChild>
+          <Pressable style={styles.career}>
+            <Stack size={24} color={colors.primary} />
+            <View style={styles.financeText}>
+              <Text style={styles.name}>Business portfolio</Text>
+              <Text style={styles.detail}>Ventures, products, and weekly capacity</Text>
+            </View>
+            <ArrowUpRight size={16} color={colors.primary} />
+          </Pressable>
+        </Link>
+        <Link href="/milestones" asChild>
+          <Pressable style={styles.career}>
+            <Target size={24} color={colors.accent} />
+            <View style={styles.financeText}>
+              <Text style={styles.name}>Milestones</Text>
+              <Text style={styles.detail}>Target dates and what’s due next</Text>
+            </View>
+            <ArrowUpRight size={16} color={colors.accent} />
+          </Pressable>
+        </Link>
+        <Link href="/fitness" asChild>
+          <Pressable style={styles.career}>
+            <Target size={24} color={colors.primary} />
+            <View style={styles.financeText}>
+              <Text style={styles.name}>Fitness</Text>
+              <Text style={styles.detail}>Workout routines, logs, and body weight</Text>
+            </View>
+            <ArrowUpRight size={16} color={colors.primary} />
+          </Pressable>
+        </Link>
+        <Link href="/nutrition" asChild>
+          <Pressable style={styles.career}>
+            <ForkKnife size={24} color={colors.accent} />
+            <View style={styles.financeText}>
+              <Text style={styles.name}>Nutrition</Text>
+              <Text style={styles.detail}>Daily targets, weekly meals, and groceries</Text>
+            </View>
+            <ArrowUpRight size={16} color={colors.accent} />
+          </Pressable>
+        </Link>
+        <Link href="/faith" asChild>
+          <Pressable style={styles.career}>
+            <BookOpen size={24} color={colors.primary} />
+            <View style={styles.financeText}>
+              <Text style={styles.name}>Faith</Text>
+              <Text style={styles.detail}>Reading, prayer, study, and ministry</Text>
+            </View>
+            <ArrowUpRight size={16} color={colors.primary} />
           </Pressable>
         </Link>
         <View style={styles.heading}>

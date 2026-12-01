@@ -14,10 +14,14 @@ export default function CaptureIdeaModal({
   onClose,
   idea,
   defaultArea,
+  fixedArea,
+  draft,
 }: {
   open: boolean;
   onClose: () => void;
   defaultArea?: string;
+  fixedArea?: string;
+  draft?: Pick<Idea, "title" | "description">;
   idea?: Idea | null;
 }) {
   const { state, dispatch } = useStore();
@@ -30,11 +34,11 @@ export default function CaptureIdeaModal({
 
   useEffect(() => {
     if (!open) return;
-    setTitle(idea?.title ?? "");
-    setDescription(idea?.description ?? "");
-    setArea(idea?.area ?? defaultArea ?? "Life");
+    setTitle(idea?.title ?? draft?.title ?? "");
+    setDescription(idea?.description ?? draft?.description ?? "");
+    setArea(idea?.area ?? fixedArea ?? defaultArea ?? "Life");
     setNeedName(false);
-  }, [open, idea, defaultArea]);
+  }, [open, idea, defaultArea, fixedArea, draft]);
 
   async function submit() {
     if (!title.trim()) {
@@ -44,7 +48,7 @@ export default function CaptureIdeaModal({
     setNeedName(false);
     const saved = await dispatch(idea
       ? { type: "edit-idea", id: idea.id, title, description, area }
-      : { type: "create-idea", title, description, area });
+      : { type: "create-idea", title, description, area: fixedArea ?? area, createArea: Boolean(fixedArea) });
     if (!saved) return;
     say(idea ? "Saved." : "Idea saved to Idea Quarantine.");
     setTitle("");
@@ -81,8 +85,12 @@ export default function CaptureIdeaModal({
         style={[fieldStyles.input, fieldStyles.multiline]}
         multiline
       />
-      <Text style={fieldStyles.label}>Area</Text>
-      <AreaChips value={area} onChange={setArea} />
+      {fixedArea ? <Text style={fieldStyles.label}>Workspace · {fixedArea}</Text> : (
+        <>
+          <Text style={fieldStyles.label}>Area</Text>
+          <AreaChips value={area} onChange={setArea} />
+        </>
+      )}
       {editing ? null : (
         <Text style={fieldStyles.hint}>{ideaQuarantineHint(state.user.quarantineDays)}</Text>
       )}

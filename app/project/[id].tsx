@@ -10,6 +10,7 @@ import CreateProjectModal from "@/components/CreateProjectModal";
 import QuickCaptureSheet from "@/components/QuickCaptureSheet";
 import SettingsButton from "@/components/SettingsButton";
 import ProgressBar from "@/components/ProgressBar";
+import MilestoneLink from "@/components/MilestoneLink";
 import SwapTodaySheet from "@/components/SwapTodaySheet";
 import TaskTimingSummary from "@/components/TaskTimingSummary";
 import { Kicker, SectionLabel, Subtitle, Title } from "@/components/Type";
@@ -109,6 +110,7 @@ export default function ProjectDetailScreen() {
             ? "No linked steps. Progress stays at 0 until you add one."
             : `${counts.done} of ${counts.total} steps complete`}
         </Text>
+        <MilestoneLink scope={{ kind: "project", id: project.id }} owner={project.name} />
 
         <View style={styles.chips}>
           {statuses.map((status) => (
