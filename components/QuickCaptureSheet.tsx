@@ -4,9 +4,11 @@ import ConfirmSheet from "@/components/ConfirmSheet";
 import FormModal from "@/components/FormModal";
 import QuickCaptureForm from "@/components/QuickCaptureForm";
 import TaskTimingFields, { useTaskTiming } from "@/components/TaskTimingFields";
+import TaskPlanningFields from "@/components/TaskPlanningFields";
 import { fieldStyles, SheetActions } from "@/components/fields";
 import { colors } from "@/constants/theme";
-import type { Task } from "@/lib/data";
+import type { Task, TaskPlanning } from "@/lib/data";
+import { emptyPlanning } from "@/lib/task-automation";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
@@ -17,6 +19,7 @@ export default function QuickCaptureSheet({ task, onClose }: { task?: Task; onCl
   const [missingTitle, setMissingTitle] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const timing = useTaskTiming(task);
+  const [planning, setPlanning] = useState<TaskPlanning>(task?.automation ?? emptyPlanning);
 
   if (!task) {
     return (
@@ -34,7 +37,7 @@ export default function QuickCaptureSheet({ task, onClose }: { task?: Task; onCl
     }
     const taskTiming = timing.read();
     if (!taskTiming) return;
-    if (await dispatch({ type: "edit-task", id, title: value, timing: taskTiming })) {
+    if (await dispatch({ type: "edit-task", id, title: value, timing: taskTiming, planning })) {
       say("Task updated.");
       onClose();
     }
@@ -57,6 +60,8 @@ export default function QuickCaptureSheet({ task, onClose }: { task?: Task; onCl
         />
         {missingTitle ? <Text accessibilityRole="alert" style={fieldStyles.hint}>Enter a title first.</Text> : null}
         <TaskTimingFields {...timing.fields} />
+        <TaskPlanningFields planning={planning} onChange={setPlanning}
+          hasSchedule={Boolean(task.scheduledFor)} hasDeadline={Boolean(timing.fields.draft.dueDate.trim())} />
         <Pressable accessibilityRole="button" onPress={() => setConfirmDelete(true)} style={styles.delete}>
           <Text style={fieldStyles.hint}>Delete task</Text>
         </Pressable>

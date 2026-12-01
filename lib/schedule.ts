@@ -1,5 +1,6 @@
 import { pad } from "./helpers";
 import { isDateKey } from "./task-timing";
+import type { Task } from "./data";
 
 export function isScheduledTime(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
@@ -39,4 +40,30 @@ export function weekDates(day: string): string[] {
 
 export function formatCalendarDay(day: string, options: Intl.DateTimeFormatOptions): string {
   return utcDay(day).toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+}
+
+export function scheduleBlock(scheduledFor?: string | null, estimateMinutes?: number | null) {
+  if (!scheduledFor || !estimateMinutes) return null;
+  const start = Date.parse(scheduledFor + ":00Z") / 60000;
+  return { start, end: start + estimateMinutes };
+}
+
+export function formatScheduleBlock(scheduledFor: string, estimateMinutes?: number | null): string {
+  const start = formatScheduleTime(scheduledFor);
+  if (!estimateMinutes) return start;
+  const finish = Number(scheduledFor.slice(11, 13)) * 60 + Number(scheduledFor.slice(14, 16)) + estimateMinutes;
+  const dayOffset = Math.floor(finish / 1440);
+  const clock = pad(Math.floor(finish / 60) % 24) + ":" + pad(finish % 60);
+  const end = formatScheduleTime(scheduledFor.slice(0, 11) + clock);
+  return start + "–" + end + (dayOffset ? " (+" + dayOffset + (dayOffset === 1 ? " day)" : " days)") : "");
+}
+
+export function scheduleConflicts(tasks: Task[], task: Task, scheduledFor: string) {
+  const block = scheduleBlock(scheduledFor, task.estimateMinutes);
+  if (!block) return [];
+  return tasks.filter((other) => {
+    if (other.id === task.id || other.done) return false;
+    const booked = scheduleBlock(other.scheduledFor, other.estimateMinutes);
+    return booked && booked.start < block.end && block.start < booked.end;
+  });
 }

@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import FormModal from "@/components/FormModal";
 import TaskTimingFields, { useTaskTiming } from "@/components/TaskTimingFields";
+import TaskPlanningFields from "@/components/TaskPlanningFields";
 import { colors, fonts } from "@/constants/theme";
-import type { Task } from "@/lib/data";
+import type { Task, TaskPlanning } from "@/lib/data";
+import { emptyPlanning } from "@/lib/task-automation";
 import { useStore } from "@/lib/store";
 
 export default function TodaySlotSheet({
@@ -16,6 +18,7 @@ export default function TodaySlotSheet({
   const { state, dispatch } = useStore();
   const [title, setTitle] = useState(task.title);
   const timing = useTaskTiming(task);
+  const [planning, setPlanning] = useState<TaskPlanning>(task.automation ?? emptyPlanning);
 
   const waiting = state.tasks.filter((item) => !item.today && !item.done && item.id !== task.id);
   const empty = waiting.length === 0;
@@ -23,7 +26,7 @@ export default function TodaySlotSheet({
   async function save() {
     if (!title.trim()) return;
     const taskTiming = timing.read();
-    if (!taskTiming || !await dispatch({ type: "edit-today-task", id: task.id, title, timing: taskTiming })) return;
+    if (!taskTiming || !await dispatch({ type: "edit-today-task", id: task.id, title, timing: taskTiming, planning })) return;
     onClose();
   }
 
@@ -44,6 +47,8 @@ export default function TodaySlotSheet({
         style={styles.input}
       />
       <TaskTimingFields {...timing.fields} />
+      <TaskPlanningFields planning={planning} onChange={setPlanning}
+        hasSchedule={Boolean(task.scheduledFor)} hasDeadline={Boolean(timing.fields.draft.dueDate.trim())} />
       <View style={styles.editActions}>
         <Pressable onPress={onClose}>
           <Text style={styles.quiet}>Cancel</Text>

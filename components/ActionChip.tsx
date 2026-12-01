@@ -3,16 +3,19 @@ import { colors, fonts } from "@/constants/theme";
 
 export default function ActionChip({
   label,
+  accessibilityLabel,
   onPress,
   tone = "quiet",
 }: {
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   tone?: "quiet" | "primary";
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,

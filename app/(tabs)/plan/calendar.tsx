@@ -9,7 +9,7 @@ import TaskTimingSummary from "@/components/TaskTimingSummary";
 import { colors, fonts } from "@/constants/theme";
 import type { Task } from "@/lib/data";
 import { localDateKey } from "@/lib/helpers";
-import { formatCalendarDay, formatScheduleTime, shiftCalendarDay, weekDates } from "@/lib/schedule";
+import { formatCalendarDay, formatScheduleBlock, formatScheduleTime, shiftCalendarDay, weekDates } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 
 const longDay = { weekday: "long", month: "long", day: "numeric" } as const;
@@ -96,7 +96,7 @@ export default function CalendarScreen() {
             <Pressable key={task.id} accessibilityRole="button"
               accessibilityLabel={`${label}, ${task.title}${task.done ? ", completed" : ""}`} accessibilityHint="Edit schedule"
               onPress={() => setEditing(task)} style={styles.event}>
-              <Text style={styles.eventTime}>{label}</Text>
+              <Text style={styles.eventTime}>{formatScheduleBlock(time, task.estimateMinutes)}</Text>
               <View style={styles.eventBody}>
                 <Text style={[styles.eventTitle, task.done && styles.done]}>{task.title}</Text>
                 <TaskTimingSummary task={task} />

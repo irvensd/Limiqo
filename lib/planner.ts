@@ -6,10 +6,12 @@ import {
   type IdeaStatus,
   type ProjectStatus,
   type TaskTiming,
+  type TaskPlanning,
 } from "./data";
 import { localDateKey, todayIsFull, uid } from "./helpers";
 import { withLinkedProgress } from "./progress";
 import { isScheduledTime } from "./schedule";
+import { nextTaskOccurrence, updateTaskAutomation } from "./task-automation";
 import { isDateKey, isEstimateMinutes } from "./task-timing";
 
 export type Action =
@@ -18,8 +20,9 @@ export type Action =
   | { type: "edit-project"; id: string; name: string; description: string; area: Area }
   | { type: "capture-task"; title: string; area?: Area; id?: string; timing?: TaskTiming }
   | { type: "create-project-task"; projectId: string; title: string }
-  | { type: "edit-task"; id: string; title: string; timing?: TaskTiming }
-  | { type: "schedule-task"; id: string; scheduledFor: string | null }
+  | { type: "edit-task"; id: string; title: string; timing?: TaskTiming; planning?: TaskPlanning }
+  | { type: "schedule-task"; id: string; scheduledFor: string | null; planning?: TaskPlanning }
+  | { type: "set-daily-capacity"; minutes: number | null }
   | { type: "delete-task"; id: string }
   | { type: "set-project-status"; id: string; status: ProjectStatus }
   | { type: "create-idea"; title: string; description: string; area: Area }
@@ -44,7 +47,7 @@ export type Action =
   | { type: "add-area"; name: string }
   | { type: "update-area"; area: Area; name: string; hidden: boolean }
   | { type: "delete-area"; name: string }
-  | { type: "edit-today-task"; id: string; title: string; timing?: TaskTiming }
+  | { type: "edit-today-task"; id: string; title: string; timing?: TaskTiming; planning?: TaskPlanning }
   | { type: "park-today-task"; id: string }
   | { type: "swap-today-task"; outId: string; inId: string }
   | { type: "swap-today-task"; outId: string; goalId: string; step?: string }
@@ -87,18 +90,22 @@ function reduce(
   switch (action.type) {
     case "toggle-task": {
       const full = todayIsFull(state.tasks);
+      const current = state.tasks.find((task) => task.id === action.id);
+      if (!current) return state;
+      const next = !current.done && current.automation?.repeat && !current.automation.nextId
+        ? nextTaskOccurrence(current, now, createId("t"), state.tasks.reduce((max, task) => Math.max(max, task.order), 0) + 1)
+        : null;
+      const created = next && !state.tasks.some((task) => task.id === next.id) ? next : null;
+      const tasks = state.tasks.map((task) => task.id === current.id ? {
+        ...task,
+        done: !task.done,
+        completedAt: task.done ? null : now.toISOString(),
+        today: task.today && !(task.done && full),
+        ...(created && task.automation ? { automation: { ...task.automation, nextId: created.id } } : {}),
+      } : task);
       return {
         ...state,
-        tasks: state.tasks.map((task) =>
-          task.id === action.id
-            ? {
-                ...task,
-                done: !task.done,
-                completedAt: task.done ? null : now.toISOString(),
-                today: task.today && !(task.done && full),
-              }
-            : task,
-        ),
+        tasks: created ? [created, ...tasks] : tasks,
       };
     }
     case "capture-task":
@@ -137,7 +144,7 @@ function reduce(
       return {
         ...state,
         tasks: state.tasks.map((task) =>
-          task.id === action.id ? { ...task, title, ...action.timing } : task,
+          task.id === action.id ? updateTaskAutomation(task, { ...task, title, ...action.timing }, action.planning) : task,
         ),
       };
     }
@@ -145,11 +152,18 @@ function reduce(
       const { id, scheduledFor } = action;
       if (scheduledFor !== null && !isScheduledTime(scheduledFor)) return state;
       const task = state.tasks.find((item) => item.id === id);
-      if (!task || (task.scheduledFor ?? null) === scheduledFor) return state;
+      if (!task || ((task.scheduledFor ?? null) === scheduledFor && !action.planning)) return state;
       return {
         ...state,
-        tasks: state.tasks.map((item) => item.id === id ? { ...item, scheduledFor } : item),
+        tasks: state.tasks.map((item) => item.id === id
+          ? updateTaskAutomation(item, { ...item, scheduledFor }, action.planning) : item),
       };
+    }
+    case "set-daily-capacity": {
+      const { minutes } = action;
+      if (minutes !== null && (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440)) return state;
+      const capacity = minutes === null ? null : { day: localDateKey(now), minutes };
+      return { ...state, user: { ...state.user, capacity } };
     }
     case "delete-task":
       return {

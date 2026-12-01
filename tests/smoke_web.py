@@ -363,6 +363,313 @@ def surface_scheduled_priorities(browser):
     print("PASS scheduled tasks surface at local midnight, can be added or swapped, and persist as priorities")
 
 
+def check_phase3_planning(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.install(time=datetime(2026, 12, 3, 19, 49, tzinfo=timezone.utc))
+    tasks = [
+        {"id": "call", "title": "Planning call", "order": 1, "scheduledFor": "2026-12-03T14:00", "estimateMinutes": 30},
+        {"id": "brief", "title": "Review brief", "order": 2, "dueDate": "2026-12-04", "estimateMinutes": 30},
+        {"id": "large", "title": "Write handbook", "order": 3, "dueDate": "2026-12-03", "estimateMinutes": 150},
+    ]
+    for task in tasks:
+        task.update(area="Life", projectId=None, goalId=None, today=False, done=False)
+    document = {"revision": 1, "importedSources": [], "recovery": None, "state": {
+        "user": {"name": "Tester", "quarantineDays": 14, "onboarded": True, "dayKey": "2026-12-03"},
+        "areas": ["Life"], "projects": [], "goals": [], "ideas": [], "tasks": tasks,
+        "review": {"clearedInbox": False, "choseTomorrow": False, "archivedOne": False},
+    }}
+    payload = json.dumps(json.dumps(document))
+    page.add_init_script(f"if (!localStorage.getItem('{PLANNER_KEY}')) localStorage.setItem('{PLANNER_KEY}', {payload})")
+    page.goto(BASE + "/today")
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    button("Set time").click()
+    available = page.get_by_label("Available minutes", exact=True)
+    available.fill("1500")
+    button("Save time").click()
+    expect(text(page, "Enter 0 to 1440 whole minutes.")).to_be_visible()
+    available.fill("100")
+    button("Save time").click()
+    expect(text(page, "70 min left of 100 min")).to_be_visible()
+    suggestions = text(page, "Suggested priorities").locator("..")
+    expect(text(suggestions, "Review brief")).to_be_visible()
+    expect(text(suggestions, "Due within a week")).to_be_visible()
+    expect(text(suggestions, "Write handbook")).to_have_count(0)
+    page.reload()
+    expect(text(page, "70 min left of 100 min")).to_be_visible()
+
+    page.locator('a[href="/plan"]').filter(visible=True).click()
+    page.locator('a[href="/plan/calendar"]').filter(visible=True).click()
+    expect(text(page, "2:00 PM–2:30 PM")).to_be_visible()
+    button("Schedule a task").click()
+    button("Schedule Review brief").click()
+    start = page.get_by_label("Start time", exact=True)
+    start.fill("2:15 PM")
+    expect(text(page, "Overlaps with Planning call.")).to_be_visible()
+    expect(button("Save despite overlap")).to_be_visible()
+    start.fill("2:30 PM")
+    expect(text(page, "Overlaps with Planning call.")).to_have_count(0)
+    button("Repeat and reminders").click()
+    button("Weekly").click()
+    page.get_by_label("Scheduled task reminder", exact=True).get_by_role("button", name="10 min before", exact=True).click()
+    page.get_by_label("Deadline reminder · 9:00 AM on the due date", exact=True).get_by_role("button", name="At time", exact=True).click()
+    button("Save schedule").click()
+    expect(text(page, "2:30 PM–3:00 PM")).to_be_visible()
+
+    page.goto(BASE + "/today")
+    expect(text(page, "40 min left of 100 min")).to_be_visible()
+    expect(text(page, "Reminders")).to_be_visible()
+    page.clock.fast_forward(31 * 60_000)
+    expect(text(page, "Scheduled task reminder · Review brief")).to_be_visible()
+    scheduled = text(page, "Scheduled today").locator("..")
+    brief = text(scheduled, "Review brief").locator("xpath=../..")
+    brief.get_by_role("button", name="Add to Today", exact=True).click()
+    button("Complete task").click()
+    expect(text(page, "1 of 1 complete")).to_be_visible()
+    saved = page.evaluate(f"JSON.parse(localStorage.getItem('{PLANNER_KEY}')).state.tasks")
+    next_tasks = [task for task in saved if task["title"] == "Review brief" and not task["done"]]
+    assert len(next_tasks) == 1, next_tasks
+    assert next_tasks[0]["scheduledFor"] == "2026-12-10T14:30"
+    assert next_tasks[0]["dueDate"] == "2026-12-11"
+    assert next_tasks[0]["automation"]["scheduleReminder"] == 10
+    assert next_tasks[0]["automation"]["deadlineReminder"] == 0
+    assert not requests, requests
+    context.close()
+    print("PASS Phase 3 capacity, explained suggestions, overlap warnings, browser reminders and weekly recurrence")
+
+
+def check_encrypted_finance(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 3, 18, tzinfo=timezone.utc))
+    page.goto(BASE)
+    passphrase = "synthetic-test-passphrase"
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    page.get_by_placeholder("Your name").fill("Tester")
+    button("Begin").click()
+    page.locator('a[href="/life"]').filter(visible=True).click()
+    page.locator('a[href="/finance"]').filter(visible=True).click()
+    page.get_by_label("Finance passphrase", exact=True).fill(passphrase)
+    page.get_by_label("Confirm Finance passphrase", exact=True).fill("different-test-passphrase")
+    button("Create encrypted ledger").click()
+    expect(text(page, "The passphrases must match.")).to_be_visible()
+    page.get_by_label("Confirm Finance passphrase", exact=True).fill(passphrase)
+    button("Create encrypted ledger").click()
+
+    button("Accounts").click()
+    button("Add account").click()
+    page.get_by_label("Account name", exact=True).fill("Test checking")
+    button("Save account").click()
+    expect(button("Rename account Test checking")).to_be_visible()
+    button("Categories").click()
+    button("Add category").click()
+    page.get_by_label("Category name", exact=True).fill("Test utilities")
+    button("Save category").click()
+    expect(button("Rename category Test utilities")).to_be_visible()
+    button("Transactions").click()
+
+    def add_entry(title, amount, kind, category):
+        button("Add transaction").click()
+        button(kind).click()
+        page.get_by_label("Transaction name", exact=True).fill(title)
+        page.get_by_label("Amount (USD)", exact=True).fill(amount)
+        button("Test checking").click()
+        button(category).click()
+        button("Save transaction").click()
+        expect(button("Edit " + title)).to_be_visible()
+
+    add_entry("December paycheck", "1250.10", "Income", "Paycheck")
+    add_entry("Décembre utilities", "45.05", "Expense", "Test utilities")
+    expect(page.get_by_label("Monthly income $1,250.10", exact=True)).to_be_visible()
+    expect(page.get_by_label("Monthly expenses $45.05", exact=True)).to_be_visible()
+    expect(page.get_by_label("Net cash flow $1,205.05", exact=True)).to_be_visible()
+
+    button("Edit Décembre utilities").click()
+    page.get_by_label("Amount (USD)", exact=True).fill("45.151")
+    button("Save changes").click()
+    expect(text(page, "Enter a positive USD amount with up to two decimal places.")).to_be_visible()
+    page.get_by_label("Amount (USD)", exact=True).fill("45.15")
+    button("Save changes").click()
+    expect(page.get_by_label("Net cash flow $1,204.95", exact=True)).to_be_visible()
+    button("Previous month").click()
+    expect(page.get_by_label("Net cash flow $0.00", exact=True)).to_be_visible()
+    button("Next month").click()
+    expect(page.get_by_label("Net cash flow $1,204.95", exact=True)).to_be_visible()
+
+    sealed = page.evaluate("""() => new Promise((resolve, reject) => {
+        const request = indexedDB.open("limiqo-finance");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+            const get = request.result.transaction("vault").objectStore("vault").get("ledger");
+            get.onsuccess = () => { resolve(get.result); request.result.close(); };
+            get.onerror = () => reject(get.error);
+        };
+    })""")
+    assert set(sealed) == {"revision", "ciphertext", "salt"}
+    assert len(sealed["ciphertext"]) > 100 and len(sealed["salt"]) == 24
+    for name in ("December paycheck", "Test checking", "Décembre utilities", passphrase):
+        assert name not in json.dumps(sealed)
+        assert name not in page.evaluate(f"localStorage.getItem('{PLANNER_KEY}')")
+
+    page.reload()
+    expect(button("Unlock ledger")).to_be_visible()
+    expect(button("Edit December paycheck")).to_have_count(0)
+    page.get_by_label("Finance passphrase", exact=True).fill("wrong-test-passphrase")
+    button("Unlock ledger").click()
+    expect(text(page, "Finance couldn’t unlock. Check your passphrase.")).to_be_visible()
+    page.get_by_label("Finance passphrase", exact=True).fill(passphrase)
+    button("Unlock ledger").click()
+    expect(page.get_by_label("Net cash flow $1,204.95", exact=True)).to_be_visible()
+    button("Lock Finance").click()
+    expect(button("Unlock ledger")).to_be_visible()
+
+    page.goto(BASE + "/data")
+    with page.expect_download() as backup:
+        button("Export backup").click()
+    payload = Path(backup.value.path()).read_text()
+    assert "December paycheck" not in payload and "Test checking" not in payload and "finance" not in json.loads(payload)["state"]
+    assert not requests, requests
+    context.close()
+    print("PASS encrypted Finance setup, accounts, categories, exact monthly totals, edits, unlock and backup isolation")
+
+
+def check_recurring_finance(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.install(time=datetime(2026, 12, 2, 14, 57, tzinfo=timezone.utc))
+    page.goto(BASE)
+    passphrase = "synthetic-test-schedule-passphrase"
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    page.get_by_placeholder("Your name").fill("Tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.goto(BASE + "/finance")
+    page.get_by_label("Finance passphrase", exact=True).fill(passphrase)
+    page.get_by_label("Confirm Finance passphrase", exact=True).fill(passphrase)
+    button("Create encrypted ledger").click()
+    button("Paychecks & bills").click()
+
+    def schedule(entry, title, amount, date, frequency, reminder=None):
+        button(entry).click()
+        page.get_by_label("Schedule name", exact=True).fill(title)
+        page.get_by_label("Expected amount (USD)", exact=True).fill(amount)
+        date_field = page.get_by_label("First scheduled date", exact=True)
+        date_field.fill("")
+        date_field.press_sequentially(date)
+        expect(date_field).to_have_value(date)
+        button(frequency).click()
+        if reminder:
+            button(reminder).click()
+        button("Save schedule").click()
+        expect(button("Edit schedule " + title)).to_be_visible()
+
+    schedule("Add income source", "Regular payroll", "1250.10", "2026-12-02", "Every 2 weeks")
+    schedule("Add income source", "Studio income", "500.00", "2026-12-15", "Monthly")
+    schedule("Add bill", "Fiber service", "69.09", "2026-12-03", "Monthly", "1 day before")
+    expect(text(page, "Due · Dec 3, 2026 · Monthly")).to_be_visible()
+    page.clock.fast_forward(181_000)
+    expect(text(page, "Finance reminder · Review what’s due.")).to_be_visible()
+
+    button("Record paycheck · Regular payroll").click()
+    expect(text(page, "Next payday · Dec 16, 2026 · Every 2 weeks")).to_be_visible()
+    button("Mark paid · Fiber service").click()
+    expect(text(page, "Due · Jan 3, 2027 · Monthly")).to_be_visible()
+    button("Recorded payments (2)").click()
+    expect(text(page, "Received · Dec 2, 2026")).to_be_visible()
+    expect(text(page, "Paid · Dec 2, 2026")).to_be_visible()
+    button("Edit recorded Fiber service").click()
+    page.get_by_label("Amount (USD)", exact=True).fill("70.09")
+    button("Save changes").click()
+    expect(button("Recorded payments (2)")).to_be_visible()
+    button("Transactions").click()
+    expect(page.get_by_label("Monthly income $1,250.10", exact=True)).to_be_visible()
+    expect(page.get_by_label("Monthly expenses $70.09", exact=True)).to_be_visible()
+    expect(page.get_by_label("Net cash flow $1,180.01", exact=True)).to_be_visible()
+
+    page.reload()
+    page.get_by_label("Finance passphrase", exact=True).fill(passphrase)
+    button("Unlock ledger").click()
+    button("Paychecks & bills").click()
+    expect(button("Recorded payments (2)")).to_be_visible()
+    expect(text(page, "Due · Jan 3, 2027 · Monthly")).to_be_visible()
+    expect(text(page, "Next payday · Dec 15, 2026 · Monthly")).to_be_visible()
+    button("Edit schedule Fiber service").click()
+    button("Pause schedule").click()
+    expect(text(page, "Paused · Monthly")).to_be_visible()
+    expect(button("Mark paid · Fiber service")).to_have_count(0)
+    expect(button("Recorded payments (2)")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS multiple income sources, recurring bills, private browser reminder, paid history and encrypted reload")
+
+
+def compare_debt_payoff(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 18, tzinfo=timezone.utc))
+    page.goto(BASE)
+    passphrase = "synthetic-debt-test-passphrase"
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    page.get_by_placeholder("Your name").fill("Tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.goto(BASE + "/finance")
+    page.get_by_label("Finance passphrase", exact=True).fill(passphrase)
+    page.get_by_label("Confirm Finance passphrase", exact=True).fill(passphrase)
+    button("Create encrypted ledger").click()
+    button("Debt payoff").click()
+
+    def add_debt(name, balance, rate):
+        button("Add debt").click()
+        page.get_by_label("Debt name", exact=True).fill(name)
+        page.get_by_label("Balance (USD)", exact=True).fill(balance)
+        page.get_by_label("APR (%)", exact=True).fill(rate)
+        page.get_by_label("Minimum monthly payment (USD)", exact=True).fill("10")
+        button("Save debt").click()
+        expect(button("Edit debt " + name)).to_be_visible()
+
+    add_debt("Small balance", "100.00", "0")
+    add_debt("High APR card", "200.00", "12")
+    button("Set extra payment").click()
+    page.get_by_label("Extra monthly payment (USD)", exact=True).fill("80")
+    button("Update comparison").click()
+    expect(page.get_by_label("Snowball total interest $5.01", exact=True)).to_be_visible()
+    expect(page.get_by_label("Avalanche total interest $3.35", exact=True)).to_be_visible()
+    expect(text(page, "April 2027")).to_have_count(2)
+    expect(text(page, "First priority · Small balance")).to_be_visible()
+    expect(text(page, "First priority · High APR card")).to_be_visible()
+
+    page.reload()
+    page.get_by_label("Finance passphrase", exact=True).fill(passphrase)
+    button("Unlock ledger").click()
+    button("Debt payoff").click()
+    expect(page.get_by_label("Avalanche total interest $3.35", exact=True)).to_be_visible()
+    button("Edit debt Small balance").click()
+    page.get_by_label("Balance (USD)", exact=True).fill("0.00")
+    button("Save debt").click()
+    expect(text(page, "$200.00 outstanding")).to_be_visible()
+    expect(text(page, "$90.00 total monthly payment · $80.00 extra")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS protected debt balances, exact payoff comparisons, extra payments and reload")
+
+
 def migrate_and_restore(browser):
     context = browser.new_context(viewport={"width": 430, "height": 900})
     requests = guard_network(context)
@@ -541,6 +848,10 @@ with sync_playwright() as playwright:
     set_task_timing(browser)
     schedule_a_task(browser)
     surface_scheduled_priorities(browser)
+    check_phase3_planning(browser)
+    check_encrypted_finance(browser)
+    check_recurring_finance(browser)
+    compare_debt_payoff(browser)
     migrate_and_restore(browser)
     retry_failed_write(browser)
     preserve_unreadable_storage(browser)

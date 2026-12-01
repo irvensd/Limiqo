@@ -1,5 +1,6 @@
 import type { AppState, Goal, Idea, Project, Task } from "../data";
 import { withLinkedProgress } from "../progress";
+import { readTaskAutomation } from "../task-automation";
 import { PlannerConflict, type PlannerDocument, type PlannerRepository } from "./repository";
 
 type SqlValue = string | number | null;
@@ -23,6 +24,8 @@ type ProfileRow = {
   archived_one: number;
   imported_sources: string;
   recovery: string | null;
+  capacity_day: string | null;
+  capacity_minutes: number | null;
 };
 
 const migrations = [
@@ -99,6 +102,9 @@ const migrations = [
    ALTER TABLE tasks ADD COLUMN estimate_minutes INTEGER
      CHECK (estimate_minutes IS NULL OR (typeof(estimate_minutes) = 'integer' AND estimate_minutes BETWEEN 1 AND 9007199254740991));`,
   "ALTER TABLE tasks ADD COLUMN scheduled_for TEXT;",
+  `ALTER TABLE tasks ADD COLUMN automation TEXT;
+   ALTER TABLE profile ADD COLUMN capacity_day TEXT;
+   ALTER TABLE profile ADD COLUMN capacity_minutes INTEGER CHECK (capacity_minutes BETWEEN 0 AND 1440);`,
 ];
 
 async function migrate(db: SqliteConnection) {
@@ -155,10 +161,11 @@ async function saveLists(db: SqliteConnection, previous: AppState | undefined, n
     (idea, index) => [idea.id, idea.title, idea.description, idea.area, idea.status, idea.capturedAt, index]);
   await saveRows(db, "tasks", [
     "id", "title", "area", "project_id", "goal_id", "done", "completed_at", "sort_order", "list_position",
-    "due_date", "estimate_minutes", "scheduled_for",
+    "due_date", "estimate_minutes", "scheduled_for", "automation",
   ], previous?.tasks ?? [], next.tasks, (task, index) => [
     task.id, task.title, task.area, task.projectId, task.goalId, Number(task.done), task.completedAt ?? null,
     task.order, index, task.dueDate ?? null, task.estimateMinutes ?? null, task.scheduledFor ?? null,
+    task.automation ? JSON.stringify(task.automation) : null,
   ]);
 
   function plan(state: AppState | undefined) {
@@ -197,10 +204,10 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
         const ideas = await db.getAllAsync<Idea>(
           "SELECT id, title, description, area, status, captured_at AS capturedAt FROM ideas ORDER BY list_position",
         );
-        const tasks = await db.getAllAsync<Omit<Task, "today" | "done"> & { today: number; done: number }>(
+        const tasks = await db.getAllAsync<Omit<Task, "today" | "done" | "automation"> & { today: number; done: number; automation: string | null }>(
           `SELECT tasks.id, title, area, project_id AS projectId, goal_id AS goalId, done,
             completed_at AS completedAt, sort_order AS "order", plan.task_id IS NOT NULL AS today,
-            due_date AS dueDate, estimate_minutes AS estimateMinutes, scheduled_for AS scheduledFor
+            due_date AS dueDate, estimate_minutes AS estimateMinutes, scheduled_for AS scheduledFor, automation
            FROM tasks LEFT JOIN day_plan_entries AS plan ON plan.task_id = tasks.id AND plan.day_key = ?
            ORDER BY list_position`, profile.day_key,
         );
@@ -209,14 +216,21 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
           importedSources: JSON.parse(profile.imported_sources) as string[],
           recovery: profile.recovery,
           state: withLinkedProgress({
-            user: { name: profile.name, quarantineDays: profile.quarantine_days, dayKey: profile.day_key, onboarded: Boolean(profile.onboarded) },
+            user: {
+              name: profile.name, quarantineDays: profile.quarantine_days, dayKey: profile.day_key, onboarded: Boolean(profile.onboarded),
+              ...(profile.capacity_day && profile.capacity_minutes !== null
+                ? { capacity: { day: profile.capacity_day, minutes: profile.capacity_minutes } } : {}),
+            },
             review: { clearedInbox: Boolean(profile.cleared_inbox), choseTomorrow: Boolean(profile.chose_tomorrow), archivedOne: Boolean(profile.archived_one) },
             areas: areas.map(({ name }) => name),
             hiddenAreas: areas.filter(({ hidden_in_life }) => hidden_in_life).map(({ name }) => name),
             projects,
             goals,
             ideas,
-            tasks: tasks.map((task) => ({ ...task, today: Boolean(task.today), done: Boolean(task.done) })),
+            tasks: tasks.map(({ automation, ...task }) => {
+              const options = automation && readTaskAutomation(JSON.parse(automation));
+              return { ...task, today: Boolean(task.today), done: Boolean(task.done), ...(options ? { automation: options } : {}) };
+            }),
           }),
         };
       });
@@ -229,13 +243,16 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
         const { user, review } = next.state;
         await db.runAsync(
           `INSERT INTO profile (id, revision, name, quarantine_days, onboarded, day_key, cleared_inbox,
-            chose_tomorrow, archived_one, imported_sources, recovery) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            chose_tomorrow, archived_one, imported_sources, recovery, capacity_day, capacity_minutes)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, name = excluded.name,
             quarantine_days = excluded.quarantine_days, onboarded = excluded.onboarded, day_key = excluded.day_key,
             cleared_inbox = excluded.cleared_inbox, chose_tomorrow = excluded.chose_tomorrow,
-            archived_one = excluded.archived_one, imported_sources = excluded.imported_sources, recovery = excluded.recovery`,
+            archived_one = excluded.archived_one, imported_sources = excluded.imported_sources, recovery = excluded.recovery,
+            capacity_day = excluded.capacity_day, capacity_minutes = excluded.capacity_minutes`,
           next.revision, user.name, user.quarantineDays, Number(user.onboarded), user.dayKey, Number(review.clearedInbox),
           Number(review.choseTomorrow), Number(review.archivedOne), JSON.stringify(next.importedSources), next.recovery,
+          user.capacity?.day ?? null, user.capacity?.minutes ?? null,
         );
         await saveLists(db, previous?.state, next.state);
       });

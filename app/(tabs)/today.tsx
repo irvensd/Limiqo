@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import ActionChip from "@/components/ActionChip";
+import DailyPlanningCard from "@/components/DailyPlanningCard";
 import PrimaryButton from "@/components/PrimaryButton";
 import QuickCaptureSheet from "@/components/QuickCaptureSheet";
 import ScreenHead from "@/components/ScreenHead";
@@ -14,10 +15,12 @@ import TaskTimingSummary from "@/components/TaskTimingSummary";
 import { SectionLabel, Subtitle, Title } from "@/components/Type";
 import { colors, floatingTab, fonts } from "@/constants/theme";
 import type { Task } from "@/lib/data";
+import { buildDailyPlan } from "@/lib/daily-planning";
 import { completeTaskHaptic, undoTaskHaptic } from "@/lib/haptics";
 import { formatLongDate, greeting, localDateKey, openTodayCount, todayIsFull } from "@/lib/helpers";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
+import { taskReminders } from "@/lib/task-automation";
 
 export default function TodayScreen() {
   const router = useRouter();
@@ -31,6 +34,11 @@ export default function TodayScreen() {
   const allDone = today.length > 0 && done === today.length;
   const openCount = openTodayCount(state.tasks);
   const todayFull = todayIsFull(state.tasks);
+  const plan = buildDailyPlan(state, now);
+  const suggested = new Set(plan.suggestions.map(({ task }) => task.id));
+  const reminders = taskReminders(state.tasks)
+    .filter(({ at }) => at >= new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime())
+    .slice(0, 3);
   const dayPrefix = `${localDateKey(now)}T`;
   const scheduledForToday = (task: Task) => task.scheduledFor?.startsWith(dayPrefix) ? task.scheduledFor : undefined;
   const scheduled: { task: Task; scheduledFor: string }[] = [];
@@ -39,7 +47,7 @@ export default function TodayScreen() {
     if (task.today || task.done) continue;
     const scheduledFor = scheduledForToday(task);
     if (scheduledFor) scheduled.push({ task, scheduledFor });
-    else waiting.push(task);
+    else if (!suggested.has(task.id)) waiting.push(task);
   }
   scheduled.sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor) || a.task.order - b.task.order);
   waiting.sort((a, b) => a.order - b.order);
@@ -54,14 +62,16 @@ export default function TodayScreen() {
     dispatch({ type: "bring-task-to-today", id: task.id });
   }
 
-  function waitingRow(task: Task, scheduledFor?: string) {
+  function waitingRow(task: Task, scheduledFor?: string, reason?: string) {
     const fromGoal = state.goals.find((goal) => goal.id === task.goalId);
     const fromProject = state.projects.find((project) => project.id === task.projectId);
+    const featured = Boolean(scheduledFor || reason);
     return (
-      <View key={task.id} style={scheduledFor ? styles.scheduledRow : styles.nextItem}>
-        <View style={scheduledFor ? styles.scheduledTask : undefined}>
+      <View key={task.id} style={featured ? styles.scheduledRow : styles.nextItem}>
+        <View style={featured ? styles.scheduledTask : undefined}>
           <Text style={styles.nextTitle}>{task.title}</Text>
           <TaskTimingSummary task={task} scheduledFor={scheduledFor} />
+          {reason ? <Text style={styles.meta}>{reason}</Text> : null}
           {fromGoal ? (
             <Pressable onPress={() => router.push("/(tabs)/plan/goals")} hitSlop={6}>
               <Text style={styles.from}>From goal · {fromGoal.title}</Text>
@@ -76,7 +86,7 @@ export default function TodayScreen() {
             </Pressable>
           )}
         </View>
-        {scheduledFor ? (
+        {featured ? (
           <ActionChip tone="primary" label={todayFull ? "Swap onto Today" : "Add to Today"} onPress={() => addToToday(task)} />
         ) : (
           <Pressable accessibilityRole="button" onPress={() => addToToday(task)} hitSlop={8}>
@@ -100,7 +110,8 @@ export default function TodayScreen() {
         <View style={styles.planCard}>
           <View style={styles.planHeader}>
             <SectionLabel>Today’s priorities</SectionLabel>
-            {today.length > 0 || scheduled.length > 0 ? <PrimaryButton label="Quick capture" onPress={() => setCapture("new")} /> : null}
+            {today.length > 0 || scheduled.length > 0 || plan.suggestions.length > 0
+              ? <PrimaryButton label="Quick capture" onPress={() => setCapture("new")} /> : null}
           </View>
           <Text style={styles.capacity}>{openCount} of 3 unfinished slots in use</Text>
           <View style={styles.capacityTrack} accessible={false}>
@@ -110,7 +121,7 @@ export default function TodayScreen() {
           </View>
         </View>
 
-        {today.length === 0 && scheduled.length === 0 ? (
+        {today.length === 0 && scheduled.length === 0 && plan.suggestions.length === 0 ? (
           <View style={styles.doneBlock}>
             <Text style={styles.doneTitle}>Nothing on Today yet.</Text>
             {waiting.length > 0 ? (
@@ -178,6 +189,26 @@ export default function TodayScreen() {
           <View style={[styles.scheduledBlock, today.length > 0 && styles.scheduledGap]}>
             <SectionLabel>Scheduled today</SectionLabel>
             {scheduled.map(({ task, scheduledFor }) => waitingRow(task, scheduledFor))}
+          </View>
+        ) : null}
+        <DailyPlanningCard plan={plan} />
+        {plan.suggestions.length > 0 ? (
+          <View style={[styles.scheduledBlock, styles.scheduledGap]}>
+            <SectionLabel>Suggested priorities</SectionLabel>
+            {plan.suggestions.map(({ task, reason }) => waitingRow(task, undefined, reason))}
+          </View>
+        ) : null}
+        {reminders.length > 0 ? (
+          <View style={[styles.scheduledBlock, styles.scheduledGap]}>
+            <SectionLabel>Reminders</SectionLabel>
+            {reminders.map(({ id, title, label, at }) => (
+              <View key={id}>
+                <Text style={styles.nextTitle}>{title}</Text>
+                <Text style={styles.meta}>
+                  {label} · {new Date(at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                </Text>
+              </View>
+            ))}
           </View>
         ) : null}
         <View style={styles.nextBlock}>

@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -26,6 +27,11 @@ export function UIProvider({ children }: { children: ReactNode }) {
   const [creation, setCreation] = useState<Creation | null>(null);
   const [notice, setNotice] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = useCallback((message: string) => {
+    setNotice(message);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNotice(""), 2200);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -41,13 +47,9 @@ export function UIProvider({ children }: { children: ReactNode }) {
       openIdea: (area?: string) => setCreation({ kind: "idea", area }),
       openGoal: (area?: string) => setCreation({ kind: "goal", area }),
       closeCreation: () => setCreation(null),
-      say: (message: string) => {
-        setNotice(message);
-        if (timer.current) clearTimeout(timer.current);
-        timer.current = setTimeout(() => setNotice(""), 2200);
-      },
+      say,
     }),
-    [creation, notice],
+    [creation, notice, say],
   );
   return <UIContext.Provider value={value}>{children}</UIContext.Provider>;
 }

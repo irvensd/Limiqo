@@ -9,6 +9,9 @@
   },
   "include": [
     "lib/planner.ts",
+    "lib/daily-planning.ts",
+    "lib/finance/vault.ts",
+    "lib/finance/debt-payoff.ts",
     "lib/persistence/backup.ts",
     "lib/persistence/sqlite.ts"
   ]

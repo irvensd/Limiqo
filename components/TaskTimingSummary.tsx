@@ -1,15 +1,16 @@
 import { StyleSheet, Text, type StyleProp, type TextStyle } from "react-native";
 import { colors, fonts } from "@/constants/theme";
-import type { TaskTiming } from "@/lib/data";
+import type { Task, TaskTiming } from "@/lib/data";
 import { formatScheduleTime } from "@/lib/schedule";
 
 export default function TaskTimingSummary({ task, scheduledFor, style }: {
-  task: Partial<TaskTiming>;
+  task: Partial<TaskTiming> & Pick<Task, "automation">;
   scheduledFor?: string;
   style?: StyleProp<TextStyle>;
 }) {
   const { dueDate, estimateMinutes } = task;
-  if (!dueDate && !estimateMinutes && !scheduledFor) return null;
+  const repeat = task.automation?.repeat;
+  if (!dueDate && !estimateMinutes && !scheduledFor && !repeat) return null;
 
   const due = dueDate && new Date(`${dueDate}T00:00:00.000Z`).toLocaleDateString(undefined, {
     weekday: "short",
@@ -22,6 +23,7 @@ export default function TaskTimingSummary({ task, scheduledFor, style }: {
     scheduledFor && `Scheduled at ${formatScheduleTime(scheduledFor)}`,
     due && `Due ${due}`,
     estimateMinutes && `${estimateMinutes} min`,
+    repeat && `Repeats ${repeat}`,
   ].filter(Boolean).join(" · ");
   return <Text style={[styles.summary, style]}>{summary}</Text>;
 }

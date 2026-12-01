@@ -3,10 +3,12 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import AreaDot from "@/components/AreaDot";
 import FormModal from "@/components/FormModal";
 import TaskTimingSummary from "@/components/TaskTimingSummary";
+import TaskPlanningFields from "@/components/TaskPlanningFields";
 import { fieldStyles, SheetActions } from "@/components/fields";
 import { colors, fonts } from "@/constants/theme";
-import type { Task } from "@/lib/data";
-import { formatScheduleTime, parseScheduleTime } from "@/lib/schedule";
+import type { Task, TaskPlanning } from "@/lib/data";
+import { formatScheduleTime, parseScheduleTime, scheduleConflicts } from "@/lib/schedule";
+import { emptyPlanning } from "@/lib/task-automation";
 import { useStore } from "@/lib/store";
 import { isDateKey } from "@/lib/task-timing";
 
@@ -17,21 +19,24 @@ export default function ScheduleTaskSheet({ day, available, task, onClose, onSav
   onClose: () => void;
   onSave: (day: string) => void;
 }) {
-  const { dispatch } = useStore();
+  const { dispatch, state } = useStore();
   const [selected, setSelected] = useState(task);
   const [date, setDate] = useState(task?.scheduledFor?.slice(0, 10) ?? day);
   const [time, setTime] = useState(task?.scheduledFor ? formatScheduleTime(task.scheduledFor) : "");
   const [submitted, setSubmitted] = useState(false);
+  const [planning, setPlanning] = useState<TaskPlanning>(task?.automation ?? emptyPlanning);
   const saving = useRef(false);
   const dateKey = date.trim();
   const validDate = isDateKey(dateKey);
   const clockTime = parseScheduleTime(time);
+  const scheduledValue = validDate && clockTime ? `${dateKey}T${clockTime}` : null;
+  const conflicts = scheduledValue && selected ? scheduleConflicts(state.tasks, selected, scheduledValue) : [];
 
   async function changeSchedule(scheduledFor: string | null) {
     if (!selected || saving.current) return;
     saving.current = true;
     try {
-      if (await dispatch({ type: "schedule-task", id: selected.id, scheduledFor })) {
+      if (await dispatch({ type: "schedule-task", id: selected.id, scheduledFor, planning: scheduledFor ? planning : undefined })) {
         onSave(scheduledFor?.slice(0, 10) ?? day);
       }
     } finally {
@@ -41,7 +46,7 @@ export default function ScheduleTaskSheet({ day, available, task, onClose, onSav
 
   async function save() {
     setSubmitted(true);
-    if (validDate && clockTime) await changeSchedule(`${dateKey}T${clockTime}`);
+    if (scheduledValue) await changeSchedule(scheduledValue);
   }
 
   return (
@@ -67,12 +72,16 @@ export default function ScheduleTaskSheet({ day, available, task, onClose, onSav
           <Text style={fieldStyles.label}>Start time</Text>
           <TextInput accessibilityLabel="Start time" value={time} onChangeText={setTime}
             placeholder="e.g. 2:00 PM" placeholderTextColor={colors.mutedForeground}
-            autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={save}
+            autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={conflicts.length ? undefined : save}
             style={fieldStyles.input} />
           {submitted && !clockTime ? (
             <Text accessibilityRole="alert" style={fieldStyles.hint}>Enter a time like 2:00 PM or 14:00.</Text>
           ) : null}
-          <SheetActions confirmLabel="Save schedule" onCancel={onClose} onConfirm={save} />
+          {conflicts.length ? <Text accessibilityRole="alert" style={fieldStyles.hint}>
+            Overlaps with {conflicts.map((item) => item.title).join(", ")}.
+          </Text> : null}
+          <TaskPlanningFields planning={planning} onChange={setPlanning} hasSchedule hasDeadline={Boolean(selected.dueDate)} />
+          <SheetActions confirmLabel={conflicts.length ? "Save despite overlap" : "Save schedule"} onCancel={onClose} onConfirm={save} />
           {task?.scheduledFor ? (
             <Pressable accessibilityRole="button" style={styles.action} onPress={() => changeSchedule(null)}>
               <Text style={fieldStyles.hint}>Remove from calendar</Text>
@@ -83,7 +92,10 @@ export default function ScheduleTaskSheet({ day, available, task, onClose, onSav
         <>
           {available.map((item) => (
             <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`Schedule ${item.title}`}
-              accessibilityHint={item.area} onPress={() => setSelected(item)} style={styles.choice}>
+              accessibilityHint={item.area} onPress={() => {
+                setSelected(item);
+                setPlanning(item.automation ?? emptyPlanning);
+              }} style={styles.choice}>
               <Text style={styles.taskTitle}>{item.title}</Text>
               <AreaDot area={item.area} />
               <TaskTimingSummary task={item} />

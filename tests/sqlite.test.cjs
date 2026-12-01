@@ -65,7 +65,7 @@ test("migration rolls back an interruption and can run again", async () => {
 
     const repo = await openSqliteRepository(connection(database));
     assert.equal(await repo.load(), null);
-    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 4);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 5);
     assert.equal(database.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   } finally {
     database.close();
@@ -81,7 +81,10 @@ test("SQLite reopens with linked records, selection, review and recovery intact"
     type: "edit-today-task", id: "t-3", title: "First step", timing: { dueDate, estimateMinutes: 30 },
   }, now);
   const scheduledFor = "2026-12-03T14:00";
-  const state = plannerReducer(timed, { type: "schedule-task", id: "t-3", scheduledFor }, now);
+  const scheduled = plannerReducer(timed, { type: "schedule-task", id: "t-3", scheduledFor,
+    planning: { repeat: "weekly", scheduleReminder: 10, deadlineReminder: 1440 },
+  }, now);
+  const state = plannerReducer(scheduled, { type: "set-daily-capacity", minutes: 120 }, now);
   const backup = encodeBackup(createSeed("Earlier", now));
   const saved = { ...document(state), importedSources: ["limiqo.v2.owner"], recovery: backup };
   const first = new DatabaseSync(file);
@@ -103,6 +106,10 @@ test("SQLite reopens with linked records, selection, review and recovery intact"
       assert.equal(task.dueDate, dueDate);
       assert.equal(task.estimateMinutes, 30);
       assert.equal(task.scheduledFor, scheduledFor);
+      assert.equal(task.automation.repeat, "weekly");
+      assert.equal(task.automation.scheduleReminder, 10);
+      assert.equal(task.automation.deadlineReminder, 1440);
+      assert.equal(planner.user.capacity.minutes, 120);
     }
     assert.deepEqual(result.importedSources, saved.importedSources);
     assert.equal(result.recovery, backup);
@@ -125,6 +132,7 @@ test("SQLite reopens with linked records, selection, review and recovery intact"
     assert.equal(clearedTask.dueDate, null);
     assert.equal(clearedTask.estimateMinutes, null);
     assert.equal(clearedTask.scheduledFor, null);
+    assert.equal(clearedTask.automation, undefined);
   } finally {
     second.close();
   }
@@ -164,7 +172,7 @@ test("upgrading an existing database keeps its areas and defaults them to visibl
     assert.equal(database.prepare("PRAGMA user_version").get().user_version, 1);
     database.prepare("INSERT INTO areas VALUES (?, ?, ?)").run("Original", "original", 0);
     await openSqliteRepository(connection(database));
-    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 4);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 5);
     assert.equal(database.prepare("SELECT hidden_in_life FROM areas WHERE name = ?").get("Original").hidden_in_life, 0);
   } finally {
     database.close();

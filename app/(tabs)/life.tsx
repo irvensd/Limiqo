@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "expo-router";
-import { ArrowUpRight, PencilSimple } from "phosphor-react-native";
+import { ArrowUpRight, PencilSimple, Wallet } from "phosphor-react-native";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import CommandPage from "@/components/CommandPage";
 import FilterChoices from "@/components/FilterChoices";
@@ -12,7 +12,7 @@ import { colorForArea, colors, fonts } from "@/constants/theme";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
-const starterNames = ["Work", "Finance", "Career", "Business", "Fitness", "Faith", "Personal", "Learning"];
+const starterNames = ["Work", "Career", "Business", "Fitness", "Faith", "Personal", "Learning"];
 
 export default function LifeScreen() {
   const { state, dispatch } = useStore();
@@ -58,6 +58,16 @@ export default function LifeScreen() {
   return (
     <>
       <CommandPage title="Life" subtitle="Group tasks, goals, projects, and ideas by the areas of your life.">
+        <Link href="/finance" asChild>
+          <Pressable style={styles.finance}>
+            <Wallet size={24} color={colors.primary} />
+            <View style={styles.financeText}>
+              <Text style={styles.name}>Finance</Text>
+              <Text style={styles.detail}>Income, expenses, and monthly totals</Text>
+            </View>
+            <ArrowUpRight size={16} color={colors.primary} />
+          </Pressable>
+        </Link>
         <View style={styles.heading}>
           <SectionLabel>Workspaces</SectionLabel>
           <PrimaryButton label="New workspace" onPress={() => openEditor()} />
@@ -154,6 +164,8 @@ export default function LifeScreen() {
 }
 
 const styles = StyleSheet.create({
+  finance: { marginTop: 24, padding: 16, gap: 12, flexDirection: "row", alignItems: "center", borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  financeText: { flex: 1, gap: 3 },
   heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 24, marginBottom: 14 },
   list: { gap: 12 },
   card: { borderColor: colors.border, borderWidth: 1, backgroundColor: colors.card, borderRadius: 14, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 5, gap: 4 },

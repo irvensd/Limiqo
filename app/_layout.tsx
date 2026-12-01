@@ -18,6 +18,7 @@ import CaptureIdeaModal from "@/components/CaptureIdeaModal";
 import CreateGoalModal from "@/components/CreateGoalModal";
 import CreateProjectModal from "@/components/CreateProjectModal";
 import QuietNotice from "@/components/QuietNotice";
+import ReminderSync from "@/components/ReminderSync";
 import PrimaryButton from "@/components/PrimaryButton";
 import { Subtitle, Title } from "@/components/Type";
 import { colors } from "@/constants/theme";
@@ -70,10 +71,12 @@ export default function RootLayout() {
                 <Stack.Screen name="(tabs)" />
                 <Stack.Screen name="reset-password" />
                 <Stack.Screen name="project/[id]" />
+                <Stack.Screen name="finance" />
                 <Stack.Screen name="settings" />
                 <Stack.Screen name="data" />
               </Stack>
               <Modals />
+              <ReminderSync />
               <QuietNotice />
             </StoreGate>
           </UIProvider>

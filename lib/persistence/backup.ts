@@ -2,6 +2,7 @@ import { DEFAULT_AREAS, type AppState, type Task } from "../data";
 import { localDateKey } from "../helpers";
 import { withLinkedProgress } from "../progress";
 import { isScheduledTime } from "../schedule";
+import { readTaskAutomation } from "../task-automation";
 import { isDateKey, isEstimateMinutes } from "../task-timing";
 
 const FORMAT = "limiqo-planner";
@@ -142,6 +143,7 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
     const dueDate = row.dueDate ?? null;
     const estimateMinutes = row.estimateMinutes ?? null;
     const scheduledFor = row.scheduledFor ?? null;
+    const automation = readTaskAutomation(row.automation);
     if (dueDate !== null && !isDateKey(dueDate)) throw new Error("A task has an invalid due date.");
     if (estimateMinutes !== null && !isEstimateMinutes(estimateMinutes)) throw new Error("A task has an invalid time estimate.");
     if (scheduledFor !== null && !isScheduledTime(scheduledFor)) throw new Error("A task has an invalid scheduled date or time.");
@@ -159,6 +161,7 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
       dueDate,
       estimateMinutes,
       scheduledFor,
+      ...(automation ? { automation } : {}),
     };
   });
   const ideas = rows(root.ideas, "Ideas", (row, id) => ({
@@ -171,6 +174,13 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
   }));
   const quarantineDays = integer(user.quarantineDays ?? (legacy ? 14 : undefined), "Quarantine days");
   if (quarantineDays < 0) throw new Error("Quarantine days cannot be negative.");
+  const capacity = user.capacity == null ? null : object(user.capacity, "Daily capacity");
+  const capacityDay = capacity?.day;
+  const capacityMinutes = capacity?.minutes;
+  if (capacity && (!isDateKey(capacityDay) || typeof capacityMinutes !== "number"
+    || !Number.isInteger(capacityMinutes) || capacityMinutes < 0 || capacityMinutes > 1440)) {
+    throw new Error("Daily capacity is invalid.");
+  }
 
   const hiddenAreas = new Set<string>();
   for (const entry of list(root.hiddenAreas ?? [], "Hidden workspaces")) {
@@ -186,6 +196,8 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
         quarantineDays,
         onboarded: bool(user.onboarded ?? (legacy ? true : undefined), "Welcome status"),
         dayKey: dayKey(user.dayKey ?? (legacy ? "" : undefined)),
+        ...(capacity && isDateKey(capacityDay) && typeof capacityMinutes === "number"
+          ? { capacity: { day: capacityDay, minutes: capacityMinutes } } : {}),
       },
       tasks,
       projects,

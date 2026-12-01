@@ -11,6 +11,22 @@ export type TaskTiming = {
   estimateMinutes: number | null;
 };
 
+export type RepeatFrequency = "daily" | "weekly" | "monthly";
+
+export type TaskPlanning = {
+  repeat: RepeatFrequency | null;
+  scheduleReminder: number | null;
+  deadlineReminder: number | null;
+};
+
+export type TaskAutomation = TaskPlanning & {
+  scheduleDay: number | null;
+  deadlineDay: number | null;
+  nextId: string | null;
+};
+
+export type DailyCapacity = { day: string; minutes: number };
+
 export type Task = {
   id: string;
   title: string;
@@ -22,6 +38,7 @@ export type Task = {
   today: boolean;
   order: number;
   scheduledFor?: string | null; // Local calendar date and time, YYYY-MM-DDTHH:mm.
+  automation?: TaskAutomation | null;
 } & Partial<TaskTiming>;
 
 export type Project = {
@@ -53,7 +70,7 @@ export type Goal = {
 };
 
 export type AppState = {
-  user: { name: string; quarantineDays: number; onboarded: boolean; dayKey: string };
+  user: { name: string; quarantineDays: number; onboarded: boolean; dayKey: string; capacity?: DailyCapacity | null };
   tasks: Task[];
   projects: Project[];
   ideas: Idea[];
