@@ -2,8 +2,9 @@
 
 import json
 import os
+import re
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -168,6 +169,200 @@ def use_command_center(browser):
     print("PASS five tabs, workspace task and idea capture, Plan filters, Review persistence and workspace rename/hide")
 
 
+def set_task_timing(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    page.get_by_placeholder("Your name").fill("Tester")
+    button("Begin").click()
+    button("Add your first task").click()
+    page.get_by_label("Task title", exact=True).fill("Send proposal")
+    button("Add due date or estimate").click()
+    date_field = page.get_by_role("textbox", name="Due date", exact=True)
+    estimate = page.get_by_role("textbox", name="Time estimate (minutes)", exact=True)
+    date_field.fill("2030-02-30")
+    estimate.fill("0")
+    button("Save task").click()
+    expect(text(page, "Enter a valid date in YYYY-MM-DD format.")).to_be_visible()
+    expect(text(page, "Enter a positive whole number of minutes.")).to_be_visible()
+    date_field.fill("2030-01-07")
+    button("30 min").click()
+    button("Save task").click()
+    shown_timing = re.compile(r"^Due Mon, Jan 7(?:, 2030)? · 30 min$")
+    capture = page.get_by_role("dialog")
+    expect(capture.get_by_text(shown_timing)).to_be_visible()
+    capture.get_by_role("button", name="Add to Today", exact=True).click()
+    expect(capture).to_be_hidden()
+    summary = page.get_by_text(shown_timing).filter(visible=True)
+    expect(summary).to_be_visible()
+    page.reload()
+    expect(summary).to_be_visible()
+
+    page.get_by_label("Edit today’s slot", exact=True).click()
+    expect(date_field).to_have_value("2030-01-07")
+    expect(estimate).to_have_value("30")
+    button("No date").click()
+    estimate.fill("45")
+    button("Save").click()
+    expect(text(page, "45 min")).to_be_visible()
+    expect(summary).to_have_count(0)
+
+    page.locator('a[href="/plan"]').filter(visible=True).click()
+    button("On Today").click()
+    plan_task = page.get_by_role("checkbox", name="Complete Send proposal", exact=True).locator("..")
+    expect(text(plan_task, "45 min")).to_be_visible()
+    button("Edit Send proposal").click()
+    expect(date_field).to_have_value("")
+    expect(estimate).to_have_value("45")
+    estimate.fill("")
+    button("Save changes").click()
+    expect(capture).to_be_hidden()
+    expect(text(plan_task, "45 min")).to_have_count(0)
+    assert not requests, requests
+    context.close()
+    print("PASS task due date and estimate validation, Today and Plan editing, and reload persistence")
+
+
+def schedule_a_task(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 18, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    page.get_by_placeholder("Your name").fill("Tester")
+    button("Begin").click()
+    button("Add your first task").click()
+    page.get_by_label("Task title", exact=True).fill("Send proposal")
+    button("Add due date or estimate").click()
+    page.get_by_label("Due date", exact=True).fill("2026-12-04")
+    button("30 min").click()
+    button("Save task").click()
+    button("Keep in Up next").click()
+
+    page.locator('a[href="/plan"]').filter(visible=True).click()
+    page.locator('a[href="/plan/calendar"]').filter(visible=True).click()
+    thursday = page.get_by_role("button", name=re.compile(r"^Thursday, December 3, 2026"))
+    thursday.click()
+    button("Schedule a task").click()
+    button("Schedule Send proposal").click()
+    day = page.get_by_label("Scheduled date", exact=True)
+    start = page.get_by_label("Start time", exact=True)
+    expect(day).to_have_value("2026-12-03")
+    start.fill("25:00")
+    button("Save schedule").click()
+    expect(text(page, "Enter a time like 2:00 PM or 14:00.")).to_be_visible()
+    start.fill("2 p.m.")
+    button("Save schedule").click()
+
+    event = button("2:00 PM, Send proposal")
+    expect(event).to_be_visible()
+    expect(event.get_by_text("Due Fri, Dec 4 · 30 min", exact=True)).to_be_visible()
+    expect(button("Thursday, December 3, 2026, 1 scheduled task")).to_be_visible()
+    button("Next week").click()
+    expect(text(page, "Dec 7 – Dec 13, 2026")).to_be_visible()
+    expect(event).to_have_count(0)
+    button("Previous week").click()
+    expect(event).to_be_visible()
+
+    page.reload()
+    thursday.click()
+    event.click()
+    expect(day).to_have_value("2026-12-03")
+    expect(start).to_have_value("2:00 PM")
+    day.fill("2026-12-11")
+    start.fill("9:15")
+    button("Save schedule").click()
+    expect(text(page, "Friday, December 11")).to_be_visible()
+    moved = button("9:15 AM, Send proposal")
+    moved.click()
+    button("Remove from calendar").click()
+    expect(moved).to_have_count(0)
+    task = page.evaluate(f"JSON.parse(localStorage.getItem('{PLANNER_KEY}')).state.tasks[0]")
+    assert (task["scheduledFor"], task["dueDate"], task["estimateMinutes"], task["today"]) == (None, "2026-12-04", 30, False)
+    assert not requests, requests
+    context.close()
+    print("PASS Plan Calendar scheduling, week navigation, reload, rescheduling and removal")
+
+
+def surface_scheduled_priorities(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.install(time=datetime(2026, 12, 3, 5, 58, tzinfo=timezone.utc))
+
+    def task(task_id, title, order, **fields):
+        return {"id": task_id, "title": title, "area": "Life", "projectId": None, "goalId": None,
+                "today": False, "done": False, "order": order, **fields}
+
+    saved = {
+        "revision": 1, "importedSources": [], "recovery": None,
+        "state": {
+            "user": {"name": "Tester", "quarantineDays": 14, "onboarded": True, "dayKey": "2026-12-02"},
+            "areas": ["Life"], "projects": [], "goals": [], "ideas": [],
+            "review": {"clearedInbox": False, "choseTomorrow": False, "archivedOne": False},
+            "tasks": [
+                task("prior", "Wednesday priority", 1, today=True),
+                task("inbox", "Clear inbox", 2),
+                task("proposal", "Send proposal", 3, scheduledFor="2026-12-03T14:00", dueDate="2026-12-04", estimateMinutes=30),
+                task("call", "Morning call", 4, scheduledFor="2026-12-03T09:00"),
+                task("done", "Already finished", 5, scheduledFor="2026-12-03T08:00", done=True),
+                task("future", "Friday appointment", 6, scheduledFor="2026-12-04T11:00"),
+            ],
+        },
+    }
+    payload = json.dumps(json.dumps(saved))
+    page.add_init_script(f"if (!localStorage.getItem('{PLANNER_KEY}')) localStorage.setItem('{PLANNER_KEY}', {payload})")
+    page.goto(BASE + "/today")
+    label = text(page, "Scheduled today")
+    scheduled = label.locator("..")
+    expect(text(page, "1 of 3 unfinished slots in use")).to_be_visible()
+    expect(label).to_have_count(0)
+
+    page.clock.fast_forward(180_000)
+    expect(label).to_be_visible()
+    expect(text(page, "0 of 3 unfinished slots in use")).to_be_visible()
+    timing = "Scheduled at 2:00 PM · Due Fri, Dec 4 · 30 min"
+    expect(text(scheduled, timing)).to_be_visible()
+    expect(text(scheduled, "Already finished")).to_have_count(0)
+    expect(text(scheduled, "Friday appointment")).to_have_count(0)
+    assert scheduled.inner_text().index("Morning call") < scheduled.inner_text().index("Send proposal")
+    expect(text(page, "Send proposal")).to_have_count(1)
+
+    scheduled.get_by_role("button", name="Add to Today", exact=True).nth(1).click()
+    expect(text(page, "1 of 3 unfinished slots in use")).to_be_visible()
+    expect(text(scheduled, "Send proposal")).to_have_count(0)
+    expect(text(page, timing)).to_be_visible()
+
+    for title in ("Wednesday priority", "Clear inbox"):
+        row = text(page, title).locator("xpath=../..")
+        row.get_by_role("button", name="Add to Today", exact=True).click()
+    expect(text(page, "3 of 3 unfinished slots in use")).to_be_visible()
+    scheduled.get_by_role("button", name="Swap onto Today", exact=True).click()
+    swap = page.get_by_role("dialog")
+    swap.get_by_role("button", name="Clear inbox", exact=True).click()
+    expect(swap).to_be_hidden()
+    expect(label).to_have_count(0)
+    expect(text(page, "3 of 3 unfinished slots in use")).to_be_visible()
+
+    page.reload()
+    expect(text(page, timing)).to_be_visible()
+    items = page.evaluate(f"JSON.parse(localStorage.getItem('{PLANNER_KEY}')).state.tasks")
+    priorities = {item["id"] for item in items if item["today"] and not item["done"]}
+    assert priorities == {"prior", "proposal", "call"}, priorities
+    assert not requests, requests
+    context.close()
+    print("PASS scheduled tasks surface at local midnight, can be added or swapped, and persist as priorities")
+
+
 def migrate_and_restore(browser):
     context = browser.new_context(viewport={"width": 430, "height": 900})
     requests = guard_network(context)
@@ -249,19 +444,21 @@ def first_task_and_idea_guidance(browser):
     def save_task(title):
         page.get_by_label("Task title", exact=True).fill(title)
         button("Save task").click()
-        expect(text(page, "Task saved to Up next.")).to_be_visible()
+        confirmation = text(page, "Task saved to Up next.")
+        expect(confirmation).to_be_visible()
+        return confirmation.locator("..")
 
     page.get_by_placeholder("Your name").fill("Tester")
     button("Begin").click()
     button("Add your first task").click()
-    save_task("First task")
-    button("Add to Today").click()
+    first = save_task("First task")
+    first.get_by_role("button", name="Add to Today", exact=True).click()
     expect(text(page, "1 of 3 unfinished slots in use")).to_be_visible()
 
     page.locator('a[href="/capture"]').filter(visible=True).click()
     for title in ["Second task", "Third task"]:
-        save_task(title)
-        button("Add to Today").click()
+        confirmation = save_task(title)
+        confirmation.get_by_role("button", name="Add to Today", exact=True).click()
         expect(text(page, "Added to Today.")).to_be_visible()
     save_task("Fourth task")
     button("Swap onto Today").click()
@@ -341,6 +538,9 @@ with sync_playwright() as playwright:
     create_account_free_plan(browser)
     use_command_center(browser)
     first_task_and_idea_guidance(browser)
+    set_task_timing(browser)
+    schedule_a_task(browser)
+    surface_scheduled_priorities(browser)
     migrate_and_restore(browser)
     retry_failed_write(browser)
     preserve_unreadable_storage(browser)

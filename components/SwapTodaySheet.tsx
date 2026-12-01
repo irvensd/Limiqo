@@ -32,7 +32,7 @@ export function SwapTodayChoices({ incomingTitle, onCancel, onChoose }: {
   return (
     <>
       <Text style={styles.body}>
-        Pick an unfinished step to move to Up next. “{incomingTitle}” takes its place.
+        Choose the unfinished priority you want to replace with “{incomingTitle}”.
       </Text>
       {todaySlots.map((task) => (
         <Pressable key={task.id} onPress={() => onChoose(task.id)} style={styles.option} accessibilityRole="button">

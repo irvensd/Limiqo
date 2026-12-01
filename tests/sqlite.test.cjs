@@ -65,7 +65,7 @@ test("migration rolls back an interruption and can run again", async () => {
 
     const repo = await openSqliteRepository(connection(database));
     assert.equal(await repo.load(), null);
-    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 2);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 4);
     assert.equal(database.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   } finally {
     database.close();
@@ -76,7 +76,12 @@ test("SQLite reopens with linked records, selection, review and recovery intact"
   const folder = mkdtempSync(join(tmpdir(), "limiqo-sqlite-"));
   const file = join(folder, "planner.db");
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  const state = linkedState();
+  const dueDate = "2026-12-04";
+  const timed = plannerReducer(linkedState(), {
+    type: "edit-today-task", id: "t-3", title: "First step", timing: { dueDate, estimateMinutes: 30 },
+  }, now);
+  const scheduledFor = "2026-12-03T14:00";
+  const state = plannerReducer(timed, { type: "schedule-task", id: "t-3", scheduledFor }, now);
   const backup = encodeBackup(createSeed("Earlier", now));
   const saved = { ...document(state), importedSources: ["limiqo.v2.owner"], recovery: backup };
   const first = new DatabaseSync(file);
@@ -91,7 +96,14 @@ test("SQLite reopens with linked records, selection, review and recovery intact"
   try {
     const repo = await openSqliteRepository(connection(second));
     const result = await repo.load();
-    assert.deepEqual(result.state, readBackup(encodeBackup(state)).state);
+    const restored = readBackup(encodeBackup(state)).state;
+    assert.deepEqual(result.state, restored);
+    for (const planner of [result.state, restored]) {
+      const task = planner.tasks.find(({ id }) => id === "t-3");
+      assert.equal(task.dueDate, dueDate);
+      assert.equal(task.estimateMinutes, 30);
+      assert.equal(task.scheduledFor, scheduledFor);
+    }
     assert.deepEqual(result.importedSources, saved.importedSources);
     assert.equal(result.recovery, backup);
 
@@ -104,6 +116,15 @@ test("SQLite reopens with linked records, selection, review and recovery intact"
     assert.equal(after.state.tasks[0].goalId, "g-2");
     assert.equal(after.state.tasks[0].area, "Career");
     assert.equal(after.state.tasks[0].today, true);
+    const cleared = plannerReducer(after.state, {
+      type: "edit-task", id: "t-3", title: "First step", timing: { dueDate: null, estimateMinutes: null },
+    }, now);
+    const unscheduled = plannerReducer(cleared, { type: "schedule-task", id: "t-3", scheduledFor: null }, now);
+    await repo.save(after, { ...after, state: unscheduled, revision: 3 });
+    const clearedTask = (await repo.load()).state.tasks[0];
+    assert.equal(clearedTask.dueDate, null);
+    assert.equal(clearedTask.estimateMinutes, null);
+    assert.equal(clearedTask.scheduledFor, null);
   } finally {
     second.close();
   }
@@ -143,8 +164,50 @@ test("upgrading an existing database keeps its areas and defaults them to visibl
     assert.equal(database.prepare("PRAGMA user_version").get().user_version, 1);
     database.prepare("INSERT INTO areas VALUES (?, ?, ?)").run("Original", "original", 0);
     await openSqliteRepository(connection(database));
-    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 2);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 4);
     assert.equal(database.prepare("SELECT hidden_in_life FROM areas WHERE name = ?").get("Original").hidden_in_life, 0);
+  } finally {
+    database.close();
+  }
+});
+
+test("upgrading a version 2 database preserves tasks and allows a retry after interruption", async () => {
+  const database = new DatabaseSync(":memory:");
+  try {
+    const interrupt = connection(database, (sql) => {
+      if (sql === "PRAGMA user_version = 3") throw new Error("interrupted timing migration");
+    });
+    await assert.rejects(openSqliteRepository(interrupt), /interrupted timing migration/);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 2);
+    database.prepare("INSERT INTO areas (name, normalized_name, list_position) VALUES (?, ?, ?)")
+      .run("Life", "life", 0);
+    database.prepare("INSERT INTO tasks (id, title, area, done, sort_order, list_position) VALUES (?, ?, ?, ?, ?, ?)")
+      .run("old-task", "Existing task", "Life", 0, 1, 0);
+    await openSqliteRepository(connection(database));
+    const task = database.prepare("SELECT title, due_date, estimate_minutes FROM tasks WHERE id = ?").get("old-task");
+    assert.equal(task.title, "Existing task");
+    assert.equal(task.due_date, null);
+    assert.equal(task.estimate_minutes, null);
+  } finally {
+    database.close();
+  }
+});
+
+test("the calendar migration preserves due dates and estimates on existing tasks", async () => {
+  const database = new DatabaseSync(":memory:");
+  try {
+    await assert.rejects(openSqliteRepository(connection(database, (sql) => {
+      if (sql === "PRAGMA user_version = 4") throw new Error("interrupted calendar migration");
+    })), /interrupted calendar migration/);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 3);
+    database.prepare("INSERT INTO areas (name, normalized_name, list_position) VALUES (?, ?, ?)").run("Life", "life", 0);
+    database.prepare(`INSERT INTO tasks (id, title, area, done, sort_order, list_position, due_date, estimate_minutes)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run("old-task", "Existing task", "Life", 0, 1, 0, "2026-12-04", 30);
+    await openSqliteRepository(connection(database));
+    const task = database.prepare("SELECT due_date, estimate_minutes, scheduled_for FROM tasks WHERE id = ?").get("old-task");
+    assert.equal(task.due_date, "2026-12-04");
+    assert.equal(task.estimate_minutes, 30);
+    assert.equal(task.scheduled_for, null);
   } finally {
     database.close();
   }

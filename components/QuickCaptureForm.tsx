@@ -4,6 +4,8 @@ import FilterChoices from "@/components/FilterChoices";
 import { fieldStyles, SheetActions } from "@/components/fields";
 import PrimaryButton from "@/components/PrimaryButton";
 import { SwapTodayChoices } from "@/components/SwapTodaySheet";
+import TaskTimingFields, { useTaskTiming } from "@/components/TaskTimingFields";
+import TaskTimingSummary from "@/components/TaskTimingSummary";
 import { colors, fonts } from "@/constants/theme";
 import { ideaQuarantineHint, todayIsFull, uid } from "@/lib/helpers";
 import { useStore } from "@/lib/store";
@@ -28,6 +30,8 @@ export default function QuickCaptureForm({
   const [missingTitle, setMissingTitle] = useState(false);
   const [savedTaskId, setSavedTaskId] = useState<string | null>(null);
   const [choosingSwap, setChoosingSwap] = useState(false);
+  const [showTiming, setShowTiming] = useState(false);
+  const timing = useTaskTiming();
   const saving = useRef(false);
   const area = state.areas.includes(selectedArea) ? selectedArea : state.areas[0];
   const isTask = kind === "task";
@@ -55,7 +59,6 @@ export default function QuickCaptureForm({
       setChoosingSwap(true);
       return;
     }
-
     saving.current = true;
     try {
       await dispatch(outId
@@ -73,17 +76,21 @@ export default function QuickCaptureForm({
       setMissingTitle(true);
       return;
     }
+    const taskTiming = isTask ? timing.read() : null;
+    if (isTask && !taskTiming) return;
 
     saving.current = true;
     try {
       const taskId = isTask ? uid("t") : null;
       const saved = await dispatch(taskId
-        ? { type: "capture-task", id: taskId, title: value, area }
+        ? { type: "capture-task", id: taskId, title: value, area, timing: taskTiming ?? undefined }
         : { type: "create-idea", title: value, description: "", area });
       if (!saved) return;
       setTitle((current) => current === title ? "" : current);
       if (taskId) {
         Keyboard.dismiss();
+        timing.reset();
+        setShowTiming(false);
         setChoosingSwap(false);
         setSavedTaskId(taskId);
       } else {
@@ -100,6 +107,7 @@ export default function QuickCaptureForm({
       {savedTask && !savedTask.today ? (
         <View style={styles.savedTask}>
           <Text style={styles.savedTitle}>{savedTask.title}</Text>
+          <TaskTimingSummary task={savedTask} />
           <Text accessibilityLiveRegion="polite" style={styles.savedNote}>Task saved to Up next.</Text>
           {choosingSwap && full ? (
             <SwapTodayChoices
@@ -159,6 +167,16 @@ export default function QuickCaptureForm({
                 value={area} onChange={setArea} label="Workspace" />
             </View>
           ) : null}
+          {isTask ? (
+            showTiming ? <TaskTimingFields {...timing.fields} /> : (
+              <Pressable accessibilityRole="button" style={styles.keepTask} onPress={() => {
+                clearSavedTask();
+                setShowTiming(true);
+              }}>
+                <Text style={styles.addTiming}>Add due date or estimate</Text>
+              </Pressable>
+            )
+          ) : null}
           <Text style={fieldStyles.hint}>
             {isTask ? "Save to Up next." : ideaQuarantineHint(state.user.quarantineDays)}
           </Text>
@@ -187,4 +205,5 @@ const styles = StyleSheet.create({
   savedNote: { color: colors.mutedForeground, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },
   savedActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 4 },
   keepTask: { minHeight: 44, justifyContent: "center" },
+  addTiming: { color: colors.primary, fontSize: 14, fontFamily: fonts.medium },
 });

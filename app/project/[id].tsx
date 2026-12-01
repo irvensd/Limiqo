@@ -7,11 +7,11 @@ import BackLink from "@/components/BackLink";
 import StorageNotice from "@/components/StorageNotice";
 import ConfirmSheet from "@/components/ConfirmSheet";
 import CreateProjectModal from "@/components/CreateProjectModal";
-import FormModal from "@/components/FormModal";
-import { fieldStyles, SheetActions } from "@/components/fields";
+import QuickCaptureSheet from "@/components/QuickCaptureSheet";
 import SettingsButton from "@/components/SettingsButton";
 import ProgressBar from "@/components/ProgressBar";
 import SwapTodaySheet from "@/components/SwapTodaySheet";
+import TaskTimingSummary from "@/components/TaskTimingSummary";
 import { Kicker, SectionLabel, Subtitle, Title } from "@/components/Type";
 import { colors, fonts } from "@/constants/theme";
 import type { ProjectStatus, Task } from "@/lib/data";
@@ -33,7 +33,6 @@ export default function ProjectDetailScreen() {
   const addingStep = useRef(false);
   const [swapFor, setSwapFor] = useState<Task | null>(null);
   const [editTask, setEditTask] = useState<Task | null>(null);
-  const [editTitle, setEditTitle] = useState("");
   const [deleteTask, setDeleteTask] = useState<Task | null>(null);
   const project = state.projects.find((item) => item.id === id);
   const tasks = state.tasks.filter((task) => task.projectId === id);
@@ -152,6 +151,7 @@ export default function ProjectDetailScreen() {
               <View style={styles.rowMain}>
                 <View>
                   <Text style={[styles.task, task.done && styles.done]}>{task.title}</Text>
+                  <TaskTimingSummary task={task} />
                   <Text style={styles.hint}>
                     {task.done ? "Complete" : task.today ? "On Today" : "Waiting in Up next"}
                   </Text>
@@ -165,10 +165,9 @@ export default function ProjectDetailScreen() {
                 ) : null}
                 <View style={styles.stepActions}>
                   <Pressable
-                    onPress={() => {
-                      setEditTitle(task.title);
-                      setEditTask(task);
-                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Edit ${task.title}`}
+                    onPress={() => setEditTask(task)}
                     hitSlop={8}
                   >
                     <Text style={styles.addTodayText}>Edit</Text>
@@ -230,38 +229,7 @@ export default function ProjectDetailScreen() {
           router.back();
         }}
       />
-      <FormModal
-        open={Boolean(editTask)}
-        title="Projects"
-        heading="Edit this step"
-        onClose={() => {
-          setEditTask(null);
-          setEditTitle("");
-        }}
-      >
-        <Text style={fieldStyles.label}>The step</Text>
-        <TextInput
-          value={editTitle}
-          onChangeText={setEditTitle}
-          placeholder="The next thing you would actually do"
-          placeholderTextColor={colors.mutedForeground}
-          style={fieldStyles.input}
-        />
-        <SheetActions
-          confirmLabel="Save"
-          onCancel={() => {
-            setEditTask(null);
-            setEditTitle("");
-          }}
-          onConfirm={async () => {
-            if (!editTask || !editTitle.trim()) return;
-            if (!await dispatch({ type: "edit-task", id: editTask.id, title: editTitle })) return;
-            setEditTask(null);
-            setEditTitle("");
-            say("Saved.");
-          }}
-        />
-      </FormModal>
+      {editTask ? <QuickCaptureSheet task={editTask} onClose={() => setEditTask(null)} /> : null}
       <ConfirmSheet
         open={Boolean(deleteTask)}
         kicker="Projects"

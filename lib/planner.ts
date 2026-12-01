@@ -5,17 +5,21 @@ import {
   type GoalStatus,
   type IdeaStatus,
   type ProjectStatus,
+  type TaskTiming,
 } from "./data";
 import { localDateKey, todayIsFull, uid } from "./helpers";
 import { withLinkedProgress } from "./progress";
+import { isScheduledTime } from "./schedule";
+import { isDateKey, isEstimateMinutes } from "./task-timing";
 
 export type Action =
   | { type: "toggle-task"; id: string }
   | { type: "create-project"; name: string; description: string; area: Area }
   | { type: "edit-project"; id: string; name: string; description: string; area: Area }
-  | { type: "capture-task"; title: string; area?: Area; id?: string }
+  | { type: "capture-task"; title: string; area?: Area; id?: string; timing?: TaskTiming }
   | { type: "create-project-task"; projectId: string; title: string }
-  | { type: "edit-task"; id: string; title: string }
+  | { type: "edit-task"; id: string; title: string; timing?: TaskTiming }
+  | { type: "schedule-task"; id: string; scheduledFor: string | null }
   | { type: "delete-task"; id: string }
   | { type: "set-project-status"; id: string; status: ProjectStatus }
   | { type: "create-idea"; title: string; description: string; area: Area }
@@ -40,7 +44,7 @@ export type Action =
   | { type: "add-area"; name: string }
   | { type: "update-area"; area: Area; name: string; hidden: boolean }
   | { type: "delete-area"; name: string }
-  | { type: "edit-today-task"; id: string; title: string }
+  | { type: "edit-today-task"; id: string; title: string; timing?: TaskTiming }
   | { type: "park-today-task"; id: string }
   | { type: "swap-today-task"; outId: string; inId: string }
   | { type: "swap-today-task"; outId: string; goalId: string; step?: string }
@@ -67,6 +71,11 @@ function reassignArea(state: AppState, previous: Area, next: Area): AppState {
     ideas: move(state.ideas),
     goals: move(state.goals),
   };
+}
+
+function validTiming(timing: TaskTiming | undefined) {
+  return !timing || ((timing.dueDate === null || isDateKey(timing.dueDate))
+    && (timing.estimateMinutes === null || isEstimateMinutes(timing.estimateMinutes)));
 }
 
 function reduce(
@@ -98,7 +107,8 @@ function reduce(
         ? state.projects.find((item) => item.id === action.projectId)
         : undefined;
       const title = action.title.trim();
-      if (!title || (action.type === "create-project-task" && !project)) return state;
+      const timing = action.type === "capture-task" ? action.timing : undefined;
+      if (!title || !validTiming(timing) || (action.type === "create-project-task" && !project)) return state;
       const id = (action.type === "capture-task" ? action.id : undefined) ?? createId("t");
       if (state.tasks.some((task) => task.id === id)) return state;
       const nextOrder = state.tasks.reduce((max, task) => Math.max(max, task.order), 0) + 1;
@@ -114,6 +124,7 @@ function reduce(
             done: false,
             today: false,
             order: nextOrder,
+            ...timing,
           },
           ...state.tasks,
         ],
@@ -122,12 +133,22 @@ function reduce(
     case "edit-task":
     case "edit-today-task": {
       const title = action.title.trim();
-      if (!title) return state;
+      if (!title || !validTiming(action.timing)) return state;
       return {
         ...state,
         tasks: state.tasks.map((task) =>
-          task.id === action.id ? { ...task, title } : task,
+          task.id === action.id ? { ...task, title, ...action.timing } : task,
         ),
+      };
+    }
+    case "schedule-task": {
+      const { id, scheduledFor } = action;
+      if (scheduledFor !== null && !isScheduledTime(scheduledFor)) return state;
+      const task = state.tasks.find((item) => item.id === id);
+      if (!task || (task.scheduledFor ?? null) === scheduledFor) return state;
+      return {
+        ...state,
+        tasks: state.tasks.map((item) => item.id === id ? { ...item, scheduledFor } : item),
       };
     }
     case "delete-task":

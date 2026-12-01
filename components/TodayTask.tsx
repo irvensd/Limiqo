@@ -14,12 +14,14 @@ import AreaDot from "@/components/AreaDot";
 import { colors, fonts } from "@/constants/theme";
 import { pad } from "@/lib/helpers";
 import type { Task } from "@/lib/data";
+import TaskTimingSummary from "@/components/TaskTimingSummary";
 
 const ease = Easing.out(Easing.cubic);
 
 export default function TodayTask({
   task,
   index,
+  scheduledFor,
   goalTitle,
   projectTitle,
   onToggle,
@@ -29,6 +31,7 @@ export default function TodayTask({
 }: {
   task: Task;
   index: number;
+  scheduledFor?: string;
   goalTitle?: string;
   projectTitle?: string;
   onToggle: () => void;
@@ -81,6 +84,7 @@ export default function TodayTask({
             {task.title}
           </Animated.Text>
         </Pressable>
+        <TaskTimingSummary task={task} scheduledFor={scheduledFor} style={styles.timing} />
         <View style={styles.areaWrap}>
           <AreaDot area={task.area} />
         </View>
@@ -133,6 +137,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
   },
   rowBody: { flex: 1 },
+  timing: { marginTop: 4 },
   task: {
     fontSize: 18,
     lineHeight: 24,

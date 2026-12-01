@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Href } from "expo-router";
 import { ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import ScreenHead from "@/components/ScreenHead";
@@ -8,16 +9,20 @@ import { colors, floatingTab } from "@/constants/theme";
 export default function CommandPage({
   title,
   subtitle,
+  kicker = "Limiqo",
+  parent,
   children,
 }: {
   title: string;
   subtitle?: string;
+  kicker?: string;
+  parent?: Href;
   children: ReactNode;
 }) {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <ScreenHead kicker="Limiqo" />
+        <ScreenHead kicker={kicker} parent={parent} />
         <Title>{title}</Title>
         {subtitle ? <Subtitle>{subtitle}</Subtitle> : null}
         {children}

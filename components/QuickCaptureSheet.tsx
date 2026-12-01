@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput } from "react-native";
 import ConfirmSheet from "@/components/ConfirmSheet";
 import FormModal from "@/components/FormModal";
 import QuickCaptureForm from "@/components/QuickCaptureForm";
+import TaskTimingFields, { useTaskTiming } from "@/components/TaskTimingFields";
 import { fieldStyles, SheetActions } from "@/components/fields";
 import { colors } from "@/constants/theme";
 import type { Task } from "@/lib/data";
@@ -15,6 +16,7 @@ export default function QuickCaptureSheet({ task, onClose }: { task?: Task; onCl
   const [title, setTitle] = useState(task?.title ?? "");
   const [missingTitle, setMissingTitle] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const timing = useTaskTiming(task);
 
   if (!task) {
     return (
@@ -30,7 +32,9 @@ export default function QuickCaptureSheet({ task, onClose }: { task?: Task; onCl
       setMissingTitle(true);
       return;
     }
-    if (await dispatch({ type: "edit-task", id, title: value })) {
+    const taskTiming = timing.read();
+    if (!taskTiming) return;
+    if (await dispatch({ type: "edit-task", id, title: value, timing: taskTiming })) {
       say("Task updated.");
       onClose();
     }
@@ -52,6 +56,7 @@ export default function QuickCaptureSheet({ task, onClose }: { task?: Task; onCl
           style={fieldStyles.input}
         />
         {missingTitle ? <Text accessibilityRole="alert" style={fieldStyles.hint}>Enter a title first.</Text> : null}
+        <TaskTimingFields {...timing.fields} />
         <Pressable accessibilityRole="button" onPress={() => setConfirmDelete(true)} style={styles.delete}>
           <Text style={fieldStyles.hint}>Delete task</Text>
         </Pressable>

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import FormModal from "@/components/FormModal";
+import TaskTimingFields, { useTaskTiming } from "@/components/TaskTimingFields";
 import { colors, fonts } from "@/constants/theme";
 import type { Task } from "@/lib/data";
 import { useStore } from "@/lib/store";
@@ -9,59 +10,53 @@ export default function TodaySlotSheet({
   task,
   onClose,
 }: {
-  task: Task | null;
+  task: Task;
   onClose: () => void;
 }) {
   const { state, dispatch } = useStore();
-  const [title, setTitle] = useState(task?.title ?? "");
+  const [title, setTitle] = useState(task.title);
+  const timing = useTaskTiming(task);
 
-  useEffect(() => {
-    setTitle(task?.title ?? "");
-  }, [task]);
-
-  const waiting = useMemo(
-    () => state.tasks.filter((item) => !item.today && !item.done && item.id !== task?.id),
-    [state.tasks, task?.id],
-  );
-
-  const open = Boolean(task);
+  const waiting = state.tasks.filter((item) => !item.today && !item.done && item.id !== task.id);
   const empty = waiting.length === 0;
 
   async function save() {
-    if (!task || !title.trim()) return;
-    if (!await dispatch({ type: "edit-today-task", id: task.id, title })) return;
+    if (!title.trim()) return;
+    const taskTiming = timing.read();
+    if (!taskTiming || !await dispatch({ type: "edit-today-task", id: task.id, title, timing: taskTiming })) return;
     onClose();
   }
 
   async function park() {
-    if (!task) return;
     if (!await dispatch({ type: "park-today-task", id: task.id })) return;
     onClose();
   }
 
   return (
-    <FormModal open={open} title="Today" heading="Edit this step" onClose={onClose}>
+    <FormModal open title="Today" heading="Edit this step" onClose={onClose}>
       <Text style={styles.label}>The step</Text>
       <TextInput
+        accessibilityLabel="The step"
         value={title}
         onChangeText={setTitle}
         placeholder="What is the next move?"
         placeholderTextColor={colors.mutedForeground}
         style={styles.input}
       />
+      <TaskTimingFields {...timing.fields} />
       <View style={styles.editActions}>
         <Pressable onPress={onClose}>
           <Text style={styles.quiet}>Cancel</Text>
         </Pressable>
-        <Pressable onPress={save} style={styles.save}>
+        <Pressable accessibilityRole="button" onPress={save} style={styles.save}>
           <Text style={styles.saveText}>Save</Text>
         </Pressable>
       </View>
 
-      {task && !task.done ? (
+      {!task.done ? (
         <>
           <Pressable onPress={park} style={styles.park}>
-            <Text style={styles.quiet}>Move to Up next</Text>
+            <Text style={styles.quiet}>Remove from Today’s priorities</Text>
           </Pressable>
 
           <Text style={styles.swapLabel}>Swap with</Text>

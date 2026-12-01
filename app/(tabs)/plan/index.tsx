@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
-import { ArrowUpRight, Check, Stack, Target } from "phosphor-react-native";
+import { ArrowUpRight, CalendarBlank, Check, Stack, Target } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
 import AreaDot from "@/components/AreaDot";
@@ -8,6 +8,7 @@ import CommandPage from "@/components/CommandPage";
 import FilterChoices from "@/components/FilterChoices";
 import PrimaryButton from "@/components/PrimaryButton";
 import QuickCaptureSheet from "@/components/QuickCaptureSheet";
+import TaskTimingSummary from "@/components/TaskTimingSummary";
 import SwapTodaySheet from "@/components/SwapTodaySheet";
 import { SectionLabel } from "@/components/Type";
 import { colors, fonts } from "@/constants/theme";
@@ -58,6 +59,17 @@ export default function PlanScreen() {
             label="Filter by workspace"
           />
         </View>
+
+        <Link href={{ pathname: "/(tabs)/plan/calendar", params }} asChild>
+          <Pressable style={styles.calendar}>
+            <CalendarBlank size={24} color={colors.primary} />
+            <View style={styles.calendarText}>
+              <Text style={styles.heading}>Calendar</Text>
+              <Text style={styles.detail}>Schedule tasks in your week</Text>
+            </View>
+            <ArrowUpRight size={16} color={colors.mutedForeground} />
+          </Pressable>
+        </Link>
 
         <View style={styles.overview}>
           <Link href={{ pathname: "/(tabs)/plan/goals", params }} asChild>
@@ -111,6 +123,7 @@ export default function PlanScreen() {
                 </Pressable>
                 <View style={styles.taskText}>
                   <Text style={styles.heading}>{task.title}</Text>
+                  <TaskTimingSummary task={task} />
                   <AreaDot area={task.area} />
                   {goal || project ? <Text style={styles.detail}>{goal?.title ?? project?.name}</Text> : null}
                 </View>
@@ -141,10 +154,16 @@ export default function PlanScreen() {
   );
 }
 
+const cardSurface = {
+  padding: 15, gap: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card,
+};
+
 const styles = StyleSheet.create({
   areas: { marginTop: 24, gap: 10 },
   overview: { flexDirection: "row", gap: 10, marginTop: 16 },
-  card: { flex: 1, minWidth: 0, padding: 15, gap: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  card: { ...cardSurface, flex: 1, minWidth: 0 },
+  calendar: { ...cardSurface, marginTop: 16, flexDirection: "row", alignItems: "center", gap: 12 },
+  calendarText: { flex: 1, gap: 3 },
   cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   heading: { color: colors.foreground, fontFamily: fonts.semibold, fontSize: 16 },
   detail: { color: colors.mutedForeground, fontFamily: fonts.regular, fontSize: 13 },

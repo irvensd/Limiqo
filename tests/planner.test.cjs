@@ -3,6 +3,7 @@ const { test } = require("node:test");
 const { createSeed } = require("../.test-build/data.js");
 const { openTodayCount } = require("../.test-build/helpers.js");
 const { advanceDay, plannerReducer } = require("../.test-build/planner.js");
+const { formatScheduleTime, parseScheduleTime, shiftCalendarDay, weekDates } = require("../.test-build/schedule.js");
 const { encodeBackup, forToday, mergeImport, readBackup, readLegacySnapshot } = require("../.test-build/persistence/backup.js");
 
 const now = new Date(2026, 10, 29, 12);
@@ -72,7 +73,9 @@ test("legacy import retains completion and custom areas and flags damaged links"
   assert.equal(result.state.user.onboarded, true);
   assert.equal(result.state.review.choseTomorrow, true);
   assert.deepEqual(result.state.areas, ["Life", "Ministry"]);
-  assert.deepEqual(result.state.tasks[0], task("legacy", 1, { area: "Ministry", done: true, completedAt: null }));
+  assert.deepEqual(result.state.tasks[0], task("legacy", 1, {
+    area: "Ministry", done: true, completedAt: null, dueDate: null, estimateMinutes: null, scheduledFor: null,
+  }));
   assert.equal(result.notes.length, 3);
 });
 
@@ -86,6 +89,9 @@ test("legacy overflow uses task ordering and backup decoding rejects broken arch
   assert.throws(() => readBackup("{"), /valid JSON/);
   assert.throws(() => readBackup(JSON.stringify({ format: "limiqo-planner", version: 99 })), /supported version/);
   assert.throws(() => readBackup(encodeBackup({ ...state, tasks: [task("same", 1), task("same", 2)] })), /duplicate IDs/);
+  assert.throws(() => readBackup(encodeBackup({ ...state, tasks: [task("bad-date", 1, { dueDate: "2026-02-29" })] })), /invalid due date/);
+  assert.throws(() => readBackup(encodeBackup({ ...state, tasks: [task("bad-estimate", 1, { estimateMinutes: 1.5 })] })), /invalid time estimate/);
+  assert.throws(() => readBackup(encodeBackup({ ...state, tasks: [task("bad-time", 1, { scheduledFor: "2026-12-03T24:00" })] })), /invalid scheduled date or time/);
 });
 
 test("merging keeps local values and includes records present only in the imported source", () => {
@@ -129,4 +135,48 @@ test("quick capture keeps standalone tasks in Up next with a valid area", () => 
   const planned = plannerReducer(both, { type: "bring-task-to-today", id: "new-capture" }, now);
   assert.equal(openTodayCount(planned.tasks), 1);
   assert.equal(planned.tasks.find(({ today }) => today).id, "new-capture");
+});
+
+test("task timing validates edits and survives title-only changes and day rollover", () => {
+  const initial = createSeed("Tester", now);
+  const action = { type: "capture-task", id: "proposal", title: "Send proposal" };
+  const timing = { dueDate: "2026-12-04", estimateMinutes: 30 };
+  assert.equal(plannerReducer(initial, { ...action, timing: { ...timing, dueDate: "2026-11-31" } }, now), initial);
+  const captured = plannerReducer(initial, { ...action, timing }, now);
+  const edit = { type: "edit-task", id: "proposal", title: "Send final proposal" };
+  assert.equal(plannerReducer(captured, { ...edit, timing: { ...timing, estimateMinutes: -1 } }, now), captured);
+  const planned = plannerReducer(captured, { type: "bring-task-to-today", id: "proposal" }, now);
+  const edited = advanceDay(plannerReducer(planned, edit, now), tomorrow);
+  assert.deepEqual(edited.tasks[0], { ...captured.tasks[0], title: edit.title });
+});
+
+test("scheduling moves and clears a local time without changing the task's timing or Today status", () => {
+  const original = task("proposal", 1, { dueDate: "2026-12-04", estimateMinutes: 30 });
+  const initial = { ...createSeed("Tester", now), tasks: [original] };
+  const schedule = { type: "schedule-task", id: original.id, scheduledFor: "2026-12-03T14:00" };
+  for (const invalid of ["2026-11-31T14:00", "2026-12-03T24:00", "2026-12-03T14:00Z"]) {
+    assert.equal(plannerReducer(initial, { ...schedule, scheduledFor: invalid }, now), initial);
+  }
+  assert.equal(plannerReducer(initial, { ...schedule, id: "missing" }, now), initial);
+  const scheduled = plannerReducer(initial, schedule, now);
+  assert.deepEqual(advanceDay(scheduled, tomorrow).tasks[0], { ...original, scheduledFor: schedule.scheduledFor });
+  assert.equal(plannerReducer(scheduled, schedule, now), scheduled);
+  const moved = plannerReducer(scheduled, { ...schedule, scheduledFor: "2026-12-04T09:15" }, now);
+  assert.equal(moved.tasks[0].scheduledFor, "2026-12-04T09:15");
+  assert.deepEqual(plannerReducer(moved, { ...schedule, scheduledFor: null }, now).tasks[0], { ...original, scheduledFor: null });
+});
+
+test("calendar weeks cross month and DST boundaries and parse clock times", () => {
+  assert.deepEqual(weekDates("2026-12-03"), [
+    "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06",
+  ]);
+  assert.equal(shiftCalendarDay("2026-03-08", 1), "2026-03-09");
+  assert.equal(shiftCalendarDay("2026-12-31", 1), "2027-01-01");
+  assert.equal(parseScheduleTime("2 p.m."), "14:00");
+  assert.equal(parseScheduleTime("12 AM"), "00:00");
+  assert.equal(parseScheduleTime("12 PM"), "12:00");
+  assert.equal(parseScheduleTime("9:15"), "09:15");
+  assert.equal(parseScheduleTime("24:00"), null);
+  assert.equal(parseScheduleTime("13 AM"), null);
+  assert.equal(formatScheduleTime("2026-12-03T14:00"), "2:00 PM");
 });

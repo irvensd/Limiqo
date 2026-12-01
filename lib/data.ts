@@ -6,6 +6,11 @@ export type ProjectStatus = "active" | "paused" | "maintain" | "archived";
 export type IdeaStatus = "quarantined" | "reviewing" | "archived";
 export type GoalStatus = "active" | "reached" | "released";
 
+export type TaskTiming = {
+  dueDate: string | null;
+  estimateMinutes: number | null;
+};
+
 export type Task = {
   id: string;
   title: string;
@@ -16,7 +21,8 @@ export type Task = {
   completedAt?: string | null;
   today: boolean;
   order: number;
-};
+  scheduledFor?: string | null; // Local calendar date and time, YYYY-MM-DDTHH:mm.
+} & Partial<TaskTiming>;
 
 export type Project = {
   id: string;

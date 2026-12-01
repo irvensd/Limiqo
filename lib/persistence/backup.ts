@@ -1,6 +1,8 @@
 import { DEFAULT_AREAS, type AppState, type Task } from "../data";
 import { localDateKey } from "../helpers";
 import { withLinkedProgress } from "../progress";
+import { isScheduledTime } from "../schedule";
+import { isDateKey, isEstimateMinutes } from "../task-timing";
 
 const FORMAT = "limiqo-planner";
 const VERSION = 1;
@@ -68,10 +70,7 @@ function timestamp(value: unknown, label: string): string {
 function dayKey(value: unknown): string {
   const day = text(value, "Planning day");
   if (!day) return "";
-  const date = new Date(`${day}T00:00:00.000Z`);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(+date) || date.toISOString().slice(0, 10) !== day) {
-    throw new Error("Planning day has an invalid date.");
-  }
+  if (!isDateKey(day)) throw new Error("Planning day has an invalid date.");
   return day;
 }
 
@@ -139,17 +138,29 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
     progress: 0,
   }));
   const goalIds = new Set(goals.map(({ id }) => id));
-  const tasks = rows(root.tasks ?? (legacy ? [] : undefined), "Tasks", (row, id) => ({
-    id,
-    title: text(row.title, "Task title", true),
-    area: area(row.area),
-    projectId: link(row.projectId, projectIds, "Project"),
-    goalId: link(row.goalId, goalIds, "Goal"),
-    done: bool(row.done, "Task completion"),
-    today: bool(row.today, "Today selection"),
-    order: integer(row.order, "Task order"),
-    completedAt: row.completedAt == null ? null : timestamp(row.completedAt, "Task completion"),
-  }));
+  const tasks = rows(root.tasks ?? (legacy ? [] : undefined), "Tasks", (row, id) => {
+    const dueDate = row.dueDate ?? null;
+    const estimateMinutes = row.estimateMinutes ?? null;
+    const scheduledFor = row.scheduledFor ?? null;
+    if (dueDate !== null && !isDateKey(dueDate)) throw new Error("A task has an invalid due date.");
+    if (estimateMinutes !== null && !isEstimateMinutes(estimateMinutes)) throw new Error("A task has an invalid time estimate.");
+    if (scheduledFor !== null && !isScheduledTime(scheduledFor)) throw new Error("A task has an invalid scheduled date or time.");
+
+    return {
+      id,
+      title: text(row.title, "Task title", true),
+      area: area(row.area),
+      projectId: link(row.projectId, projectIds, "Project"),
+      goalId: link(row.goalId, goalIds, "Goal"),
+      done: bool(row.done, "Task completion"),
+      today: bool(row.today, "Today selection"),
+      order: integer(row.order, "Task order"),
+      completedAt: row.completedAt == null ? null : timestamp(row.completedAt, "Task completion"),
+      dueDate,
+      estimateMinutes,
+      scheduledFor,
+    };
+  });
   const ideas = rows(root.ideas, "Ideas", (row, id) => ({
     id,
     title: text(row.title, "Idea title", true),

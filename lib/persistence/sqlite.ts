@@ -95,6 +95,10 @@ const migrations = [
   CREATE INDEX day_plan_date ON day_plan_entries(day_key);`,
   `ALTER TABLE areas ADD COLUMN hidden_in_life INTEGER NOT NULL DEFAULT 0
     CHECK (hidden_in_life IN (0, 1));`,
+  `ALTER TABLE tasks ADD COLUMN due_date TEXT;
+   ALTER TABLE tasks ADD COLUMN estimate_minutes INTEGER
+     CHECK (estimate_minutes IS NULL OR (typeof(estimate_minutes) = 'integer' AND estimate_minutes BETWEEN 1 AND 9007199254740991));`,
+  "ALTER TABLE tasks ADD COLUMN scheduled_for TEXT;",
 ];
 
 async function migrate(db: SqliteConnection) {
@@ -149,8 +153,13 @@ async function saveLists(db: SqliteConnection, previous: AppState | undefined, n
     (goal, index) => [goal.id, goal.title, goal.note, goal.area, goal.projectId, goal.status, index]);
   await saveRows(db, "ideas", ["id", "title", "description", "area", "status", "captured_at", "list_position"], previous?.ideas ?? [], next.ideas,
     (idea, index) => [idea.id, idea.title, idea.description, idea.area, idea.status, idea.capturedAt, index]);
-  await saveRows(db, "tasks", ["id", "title", "area", "project_id", "goal_id", "done", "completed_at", "sort_order", "list_position"], previous?.tasks ?? [], next.tasks,
-    (task, index) => [task.id, task.title, task.area, task.projectId, task.goalId, Number(task.done), task.completedAt ?? null, task.order, index]);
+  await saveRows(db, "tasks", [
+    "id", "title", "area", "project_id", "goal_id", "done", "completed_at", "sort_order", "list_position",
+    "due_date", "estimate_minutes", "scheduled_for",
+  ], previous?.tasks ?? [], next.tasks, (task, index) => [
+    task.id, task.title, task.area, task.projectId, task.goalId, Number(task.done), task.completedAt ?? null,
+    task.order, index, task.dueDate ?? null, task.estimateMinutes ?? null, task.scheduledFor ?? null,
+  ]);
 
   function plan(state: AppState | undefined) {
     return state?.tasks.filter((task) => task.today).map((task) => ({ id: task.id, day: state.user.dayKey })) ?? [];
@@ -190,7 +199,8 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
         );
         const tasks = await db.getAllAsync<Omit<Task, "today" | "done"> & { today: number; done: number }>(
           `SELECT tasks.id, title, area, project_id AS projectId, goal_id AS goalId, done,
-            completed_at AS completedAt, sort_order AS "order", plan.task_id IS NOT NULL AS today
+            completed_at AS completedAt, sort_order AS "order", plan.task_id IS NOT NULL AS today,
+            due_date AS dueDate, estimate_minutes AS estimateMinutes, scheduled_for AS scheduledFor
            FROM tasks LEFT JOIN day_plan_entries AS plan ON plan.task_id = tasks.id AND plan.day_key = ?
            ORDER BY list_position`, profile.day_key,
         );
