@@ -16,11 +16,11 @@ type ProfileRow = {
   revision: number;
   name: string;
   quarantine_days: number;
-  onboarded: 0 | 1;
+  onboarded: number;
   day_key: string;
-  cleared_inbox: 0 | 1;
-  chose_tomorrow: 0 | 1;
-  archived_one: 0 | 1;
+  cleared_inbox: number;
+  chose_tomorrow: number;
+  archived_one: number;
   imported_sources: string;
   recovery: string | null;
 };
@@ -176,7 +176,7 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
         const profile = await db.getFirstAsync<ProfileRow>("SELECT * FROM profile WHERE id = 1");
         if (!profile) return;
 
-        const areas = await db.getAllAsync<{ name: string; hidden_in_life: 0 | 1 }>(
+        const areas = await db.getAllAsync<{ name: string; hidden_in_life: number }>(
           "SELECT name, hidden_in_life FROM areas ORDER BY list_position",
         );
         const projects = await db.getAllAsync<Project>(
@@ -188,7 +188,7 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
         const ideas = await db.getAllAsync<Idea>(
           "SELECT id, title, description, area, status, captured_at AS capturedAt FROM ideas ORDER BY list_position",
         );
-        const tasks = await db.getAllAsync<Omit<Task, "today" | "done"> & { today: 0 | 1; done: 0 | 1 }>(
+        const tasks = await db.getAllAsync<Omit<Task, "today" | "done"> & { today: number; done: number }>(
           `SELECT tasks.id, title, area, project_id AS projectId, goal_id AS goalId, done,
             completed_at AS completedAt, sort_order AS "order", plan.task_id IS NOT NULL AS today
            FROM tasks LEFT JOIN day_plan_entries AS plan ON plan.task_id = tasks.id AND plan.day_key = ?
