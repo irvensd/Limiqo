@@ -6,13 +6,16 @@ export default function PrimaryButton({
   label,
   onPress,
   showPlus = true,
+  disabled = false,
 }: {
   label: string;
   onPress: () => void;
   showPlus?: boolean;
+  disabled?: boolean;
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
+      style={({ pressed }) => [styles.button, (pressed || disabled) && styles.pressed]}>
       {showPlus ? <Plus size={16} color={colors.primaryForeground} /> : null}
       <Text style={styles.label}>{label}</Text>
     </Pressable>

@@ -6,6 +6,8 @@ import { emptyFitness, type Fitness } from "./fitness";
 import { emptyNutrition, type Nutrition } from "./nutrition";
 import { emptyFaith, type Faith } from "./faith";
 import { emptyPersonal, type Personal } from "./personal";
+import { emptyReviewHistory, type ReviewHistory } from "./review-history";
+import { defaultReviewReminders, type ReviewReminderSettings } from "./review-reminders";
 
 export const DEFAULT_AREAS = ["Career", "Product", "Fitness", "Ministry", "Life"] as const;
 export type Area = string;
@@ -42,6 +44,7 @@ export type Task = {
   goalId: string | null;
   done: boolean;
   completedAt?: string | null;
+  timeSpentMinutes?: number;
   today: boolean;
   order: number;
   scheduledFor?: string | null; // Local calendar date and time, YYYY-MM-DDTHH:mm.
@@ -89,6 +92,8 @@ export type AppState = {
   nutrition: Nutrition;
   faith: Faith;
   personal: Personal;
+  reviewHistory: ReviewHistory;
+  reviewReminders: ReviewReminderSettings;
   areas: string[];
   hiddenAreas: string[];
   review: {
@@ -114,6 +119,8 @@ export function createSeed(name = "", now = new Date()): AppState {
     nutrition: emptyNutrition(),
     faith: emptyFaith(),
     personal: emptyPersonal(),
+    reviewHistory: emptyReviewHistory(),
+    reviewReminders: defaultReviewReminders(),
     review: {
       clearedInbox: false,
       choseTomorrow: false,

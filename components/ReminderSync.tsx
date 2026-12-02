@@ -25,7 +25,7 @@ export default function ReminderSync() {
 
   useEffect(() => {
     function sync() {
-      void syncDeviceReminders(state.tasks).then(() => {
+      void syncDeviceReminders(state.tasks, state.reviewReminders).then(() => {
         reported.current = false;
       }).catch(() => {
         if (reported.current) return;
@@ -38,6 +38,6 @@ export default function ReminderSync() {
       if (status === "active") sync();
     });
     return () => subscription.remove();
-  }, [state.tasks, say]);
+  }, [state.tasks, state.reviewReminders, say]);
   return null;
 }

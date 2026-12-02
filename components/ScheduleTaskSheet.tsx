@@ -12,18 +12,20 @@ import { emptyPlanning } from "@/lib/task-automation";
 import { useStore } from "@/lib/store";
 import { isDateKey } from "@/lib/task-timing";
 
-export default function ScheduleTaskSheet({ day, available, task, onCreate, heading, onClose, onSave }: {
+export default function ScheduleTaskSheet({ day, available, task, onCreate, heading, earliestDefaultDay, onClose, onSave }: {
   day: string;
   available: Task[];
   task?: Task;
   heading?: string;
+  earliestDefaultDay?: string;
   onCreate?: (scheduledFor: string, planning: TaskPlanning) => Promise<boolean>;
   onClose: () => void;
   onSave: (day: string) => void;
 }) {
   const { dispatch, state } = useStore();
   const [selected, setSelected] = useState(task);
-  const [date, setDate] = useState(task?.scheduledFor?.slice(0, 10) ?? day);
+  const existingDay = task?.scheduledFor?.slice(0, 10) ?? day;
+  const [date, setDate] = useState(earliestDefaultDay && existingDay < earliestDefaultDay ? earliestDefaultDay : existingDay);
   const [time, setTime] = useState(task?.scheduledFor ? formatScheduleTime(task.scheduledFor) : "");
   const [submitted, setSubmitted] = useState(false);
   const [planning, setPlanning] = useState<TaskPlanning>(task?.automation ?? emptyPlanning);

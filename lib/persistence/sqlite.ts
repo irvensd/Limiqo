@@ -6,6 +6,8 @@ import { readFitness, withFitnessLinks } from "../fitness";
 import { readNutrition } from "../nutrition";
 import { readFaith, withFaithTaskLinks } from "../faith";
 import { readPersonal, withPersonalTaskLinks } from "../personal";
+import { readReviewHistory } from "../review-history";
+import { readReviewReminders } from "../review-reminders";
 import { withLinkedProgress } from "../progress";
 import { readTaskAutomation } from "../task-automation";
 import { PlannerConflict, type PlannerDocument, type PlannerRepository } from "./repository";
@@ -40,6 +42,8 @@ type ProfileRow = {
   nutrition: string | null;
   faith: string | null;
   personal: string | null;
+  review_history: string | null;
+  review_reminders: string | null;
 };
 
 const migrations = [
@@ -126,6 +130,10 @@ const migrations = [
   "ALTER TABLE profile ADD COLUMN nutrition TEXT;",
   "ALTER TABLE profile ADD COLUMN faith TEXT;",
   "ALTER TABLE profile ADD COLUMN personal TEXT;",
+  `ALTER TABLE tasks ADD COLUMN time_spent_minutes INTEGER
+    CHECK (time_spent_minutes IS NULL OR (typeof(time_spent_minutes) = 'integer' AND time_spent_minutes BETWEEN 1 AND 9007199254740991));`,
+  "ALTER TABLE profile ADD COLUMN review_history TEXT;",
+  "ALTER TABLE profile ADD COLUMN review_reminders TEXT;",
 ];
 
 async function migrate(db: SqliteConnection) {
@@ -182,11 +190,11 @@ async function saveLists(db: SqliteConnection, previous: AppState | undefined, n
     (idea, index) => [idea.id, idea.title, idea.description, idea.area, idea.status, idea.capturedAt, index]);
   await saveRows(db, "tasks", [
     "id", "title", "area", "project_id", "goal_id", "done", "completed_at", "sort_order", "list_position",
-    "due_date", "estimate_minutes", "scheduled_for", "automation",
+    "due_date", "estimate_minutes", "scheduled_for", "automation", "time_spent_minutes",
   ], previous?.tasks ?? [], next.tasks, (task, index) => [
     task.id, task.title, task.area, task.projectId, task.goalId, Number(task.done), task.completedAt ?? null,
     task.order, index, task.dueDate ?? null, task.estimateMinutes ?? null, task.scheduledFor ?? null,
-    task.automation ? JSON.stringify(task.automation) : null,
+    task.automation ? JSON.stringify(task.automation) : null, task.timeSpentMinutes ?? null,
   ]);
 
   function plan(state: AppState | undefined) {
@@ -225,10 +233,10 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
         const ideas = await db.getAllAsync<Idea>(
           "SELECT id, title, description, area, status, captured_at AS capturedAt FROM ideas ORDER BY list_position",
         );
-        const tasks = await db.getAllAsync<Omit<Task, "today" | "done" | "automation"> & { today: number; done: number; automation: string | null }>(
+        const tasks = await db.getAllAsync<Omit<Task, "today" | "done" | "automation" | "timeSpentMinutes"> & { today: number; done: number; automation: string | null; timeSpentMinutes: number | null }>(
           `SELECT tasks.id, title, area, project_id AS projectId, goal_id AS goalId, done,
             completed_at AS completedAt, sort_order AS "order", plan.task_id IS NOT NULL AS today,
-            due_date AS dueDate, estimate_minutes AS estimateMinutes, scheduled_for AS scheduledFor, automation
+            due_date AS dueDate, estimate_minutes AS estimateMinutes, scheduled_for AS scheduledFor, automation, time_spent_minutes AS timeSpentMinutes
            FROM tasks LEFT JOIN day_plan_entries AS plan ON plan.task_id = tasks.id AND plan.day_key = ?
            ORDER BY list_position`, profile.day_key,
         );
@@ -244,6 +252,8 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
               ...(profile.capacity_day && profile.capacity_minutes !== null
                 ? { capacity: { day: profile.capacity_day, minutes: profile.capacity_minutes } } : {}),
             },
+            reviewHistory: readReviewHistory(profile.review_history === null ? undefined : JSON.parse(profile.review_history)),
+            reviewReminders: readReviewReminders(profile.review_reminders === null ? undefined : JSON.parse(profile.review_reminders)),
             review: { clearedInbox: Boolean(profile.cleared_inbox), choseTomorrow: Boolean(profile.chose_tomorrow), archivedOne: Boolean(profile.archived_one) },
             areas: areas.map(({ name }) => name),
             hiddenAreas: areas.filter(({ hidden_in_life }) => hidden_in_life).map(({ name }) => name),
@@ -258,9 +268,13 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
             nutrition: readNutrition(profile.nutrition === null ? undefined : JSON.parse(profile.nutrition)),
             faith: withFaithTaskLinks(readFaith(profile.faith === null ? undefined : JSON.parse(profile.faith)), tasks),
             personal: withPersonalTaskLinks(readPersonal(profile.personal === null ? undefined : JSON.parse(profile.personal)), tasks),
-            tasks: tasks.map(({ automation, ...task }) => {
+            tasks: tasks.map(({ automation, timeSpentMinutes, ...task }) => {
               const options = automation && readTaskAutomation(JSON.parse(automation));
-              return { ...task, today: Boolean(task.today), done: Boolean(task.done), ...(options ? { automation: options } : {}) };
+              return {
+                ...task, today: Boolean(task.today), done: Boolean(task.done),
+                ...(options ? { automation: options } : {}),
+                ...(timeSpentMinutes === null ? {} : { timeSpentMinutes }),
+              };
             }),
           }),
         };
@@ -274,15 +288,16 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
         const { user, review } = next.state;
         await db.runAsync(
           `INSERT INTO profile (id, revision, name, quarantine_days, onboarded, day_key, cleared_inbox,
-            chose_tomorrow, archived_one, imported_sources, recovery, capacity_day, capacity_minutes, career, portfolio, milestones, fitness, nutrition, faith, personal)
-           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            chose_tomorrow, archived_one, imported_sources, recovery, capacity_day, capacity_minutes, career, portfolio, milestones, fitness, nutrition, faith, personal, review_history, review_reminders)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, name = excluded.name,
             quarantine_days = excluded.quarantine_days, onboarded = excluded.onboarded, day_key = excluded.day_key,
             cleared_inbox = excluded.cleared_inbox, chose_tomorrow = excluded.chose_tomorrow,
             archived_one = excluded.archived_one, imported_sources = excluded.imported_sources, recovery = excluded.recovery,
             capacity_day = excluded.capacity_day, capacity_minutes = excluded.capacity_minutes, career = excluded.career,
             portfolio = excluded.portfolio, milestones = excluded.milestones, fitness = excluded.fitness, nutrition = excluded.nutrition,
-            faith = excluded.faith, personal = excluded.personal`,
+            faith = excluded.faith, personal = excluded.personal, review_history = excluded.review_history,
+            review_reminders = excluded.review_reminders`,
           next.revision, user.name, user.quarantineDays, Number(user.onboarded), user.dayKey, Number(review.clearedInbox),
           Number(review.choseTomorrow), Number(review.archivedOne), JSON.stringify(next.importedSources), next.recovery,
           user.capacity?.day ?? null, user.capacity?.minutes ?? null, JSON.stringify(next.state.career),
@@ -292,6 +307,8 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
           JSON.stringify(next.state.nutrition),
           JSON.stringify(next.state.faith),
           JSON.stringify(next.state.personal),
+          JSON.stringify(next.state.reviewHistory),
+          JSON.stringify(next.state.reviewReminders),
         );
         await saveLists(db, previous?.state, next.state);
       });

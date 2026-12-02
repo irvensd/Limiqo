@@ -94,8 +94,9 @@ export function nextTaskOccurrence(task: Task, now: Date, id: string, order: num
   const nextDeadline = task.dueDate ? shift(task.dueDate, automation.deadlineDay) : null;
   const nextSchedule = scheduledDay ? shift(scheduledDay, automation.scheduleDay) : null;
   if ((nextDeadline && !isDateKey(nextDeadline)) || (nextSchedule && !isDateKey(nextSchedule))) return null;
+  const { timeSpentMinutes: _previous, ...template } = task;
   return {
-    ...task, id, order, today: false, done: false, completedAt: null,
+    ...template, id, order, today: false, done: false, completedAt: null,
     dueDate: nextDeadline,
     scheduledFor: task.scheduledFor && nextSchedule ? nextSchedule + task.scheduledFor.slice(10) : null,
     automation: { ...automation, nextId: null },

@@ -10,6 +10,8 @@
   "include": [
     "lib/planner.ts",
     "lib/daily-planning.ts",
+    "lib/review-analytics.ts",
+    "lib/review-recommendations.ts",
     "lib/finance/vault.ts",
     "lib/finance/debt-payoff.ts",
     "lib/finance/csv.ts",

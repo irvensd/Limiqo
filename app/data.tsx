@@ -219,6 +219,9 @@ export default function PlannerDataScreen() {
             {preview.state.nutrition.meals.length ? (
               <Text style={styles.body}>{preview.state.nutrition.meals.length} planned meals</Text>
             ) : null}
+            {preview.state.reviewHistory.saved.length ? (
+              <Text style={styles.body}>{preview.state.reviewHistory.saved.length} saved {preview.state.reviewHistory.saved.length === 1 ? "review" : "reviews"}</Text>
+            ) : null}
             {preview.state.personal.items.length || preview.state.personal.notes.length ? (
               <Text style={styles.body}>{preview.state.personal.items.length} Personal items · {preview.state.personal.notes.length} personal notes</Text>
             ) : null}

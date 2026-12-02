@@ -16,6 +16,8 @@ import { withFitnessLinks, type Routine, type Workout, type WeighIn } from "./fi
 import { groceryList, reconcileGroceryChecks, type Meal, type Nutrients } from "./nutrition";
 import { faithCommitmentKinds, withFaithTaskLinks, type FaithCommitment, type FaithStudy, type Prayer, type ReadingPlan } from "./faith";
 import { personalNeedsDate, withPersonalTaskLinks, type PersonalItem, type PersonalNote } from "./personal";
+import { recordUnfinishedPriorities, saveReview, type ReviewKind } from "./review-history";
+import { readReviewReminders, type ReviewReminderSettings } from "./review-reminders";
 import { withLinkedProgress } from "./progress";
 import { isScheduledTime, weekDates } from "./schedule";
 import { nextTaskOccurrence, updateTaskAutomation } from "./task-automation";
@@ -23,6 +25,7 @@ import { isDateKey, isEstimateMinutes } from "./task-timing";
 
 export type Action =
   | { type: "toggle-task"; id: string }
+  | { type: "set-task-time"; id: string; minutes: number | null }
   | { type: "save-personal-item"; item: PersonalItem; title: string; timing: TaskTiming; planning: TaskPlanning }
   | { type: "save-personal-note"; note: PersonalNote }
   | { type: "delete-personal-note"; id: string }
@@ -103,6 +106,8 @@ export type Action =
   | { type: "swap-today-task"; outId: string; goalId: string; step?: string }
   | { type: "set-review"; key: keyof AppState["review"] }
   | { type: "reset-review" }
+  | { type: "set-review-reminders"; settings: ReviewReminderSettings }
+  | { type: "save-review"; kind: ReviewKind; start: string; carryTaskIds: string[]; note: string }
   | { type: "set-name"; name: string }
   | { type: "complete-onboarding"; name?: string }
   | { type: "set-day-key"; dayKey: string }
@@ -366,6 +371,15 @@ function reduce(
       const planned = reduce(workspace, { type: "capture-task", id: studyTaskId, area, title: certification.nextStudyAction }, now, createId);
       if (planned === workspace) return state;
       return { ...planned, career: { ...planned.career, certifications: upsertById(planned.career.certifications, { ...certification, studyTaskId }) } };
+    }
+    case "set-task-time": {
+      const { id, minutes } = action;
+      const task = state.tasks.find((item) => item.id === id);
+      if (!task?.done || !task.completedAt || (minutes !== null && !isEstimateMinutes(minutes)) ||
+        (task.timeSpentMinutes ?? null) === minutes) return state;
+      const { timeSpentMinutes: _previous, ...baseline } = task;
+      const updated = minutes === null ? baseline : { ...baseline, timeSpentMinutes: minutes };
+      return { ...state, tasks: state.tasks.map((item) => item.id === id ? updated : item) };
     }
     case "toggle-task": {
       const full = todayIsFull(state.tasks);
@@ -811,6 +825,10 @@ function reduce(
     }
     case "set-review":
       return { ...state, review: { ...state.review, [action.key]: !state.review[action.key] } };
+    case "set-review-reminders":
+      return { ...state, reviewReminders: readReviewReminders(action.settings) };
+    case "save-review":
+      return saveReview(state, now, action.kind, action.start, action.carryTaskIds, action.note);
     case "reset-review":
       return { ...state, review: { clearedInbox: false, choseTomorrow: false, archivedOne: false } };
     case "set-name":
@@ -827,6 +845,7 @@ function reduce(
       return {
         ...state,
         user: { ...state.user, dayKey: action.dayKey },
+        reviewHistory: recordUnfinishedPriorities(state, action.dayKey),
         tasks: state.tasks.map((task) => (task.today ? { ...task, today: false } : task)),
       };
     }

@@ -1527,6 +1527,274 @@ def check_personal_workspace(browser):
     print("PASS Personal categories, notes, date-only and timed Calendar items, reminders, and recurring routines")
 
 
+def check_review_analytics(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 3, 21, tzinfo=timezone.utc))
+    repeat = {"repeat": "weekly", "scheduleReminder": None, "deadlineReminder": None,
+              "scheduleDay": None, "deadlineDay": 2, "nextId": None}
+    tasks = [
+        {"id": "writing", "title": "Write introduction", "done": True,
+         "completedAt": "2026-12-02T20:00:00Z", "estimateMinutes": 30, "goalId": "report"},
+        {"id": "follow-up", "title": "Send follow-up", "dueDate": "2026-12-01", "goalId": "report"},
+        {"id": "repeat", "title": "Reset kitchen", "done": True, "dueDate": "2026-12-02",
+         "completedAt": "2026-12-02T19:00:00Z", "automation": repeat},
+        {"id": "past", "title": "Previous draft", "done": True, "completedAt": "2026-11-18T17:00:00Z"},
+    ]
+    for index, task in enumerate(tasks):
+        for key, default in {"area": "Life", "projectId": None, "goalId": None, "today": False, "done": False, "order": index}.items():
+            task.setdefault(key, default)
+    document = {"revision": 1, "importedSources": [], "recovery": None, "state": {
+        "user": {"name": "Review tester", "quarantineDays": 14, "onboarded": True, "dayKey": "2026-12-03"},
+        "areas": ["Life"], "projects": [], "ideas": [], "tasks": tasks,
+        "goals": [{"id": "report", "title": "Finish report", "note": "", "area": "Life", "projectId": None, "status": "active"}],
+        "review": {"clearedInbox": False, "choseTomorrow": False, "archivedOne": False},
+    }}
+    payload = json.dumps(json.dumps(document))
+    page.add_init_script(f"if (!localStorage.getItem('{PLANNER_KEY}')) localStorage.setItem('{PLANNER_KEY}', {payload})")
+    page.goto(BASE + "/review")
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    expect(text(page, "Weekly check-in")).to_be_visible()
+    button("Analytics").click()
+    expect(text(page, "2 tasks completed")).to_be_visible()
+    expect(text(page, "1 commitment missed")).to_be_visible()
+    expect(text(page, "Due Dec 1 · Still open · Life")).to_be_visible()
+    expect(text(page, "1 of 1 repeat occurrences on time")).to_be_visible()
+    expect(text(page, "Active · 1 of 2 steps complete · 1 completed in this range")).to_be_visible()
+    expect(text(page, "30 min estimated")).to_be_visible()
+
+    button("Last 30 days").click()
+    expect(text(page, "3 tasks completed")).to_be_visible()
+    button("Last 7 days").click()
+    expect(text(page, "2 tasks completed")).to_be_visible()
+    button("Log task time").click()
+    expect(button("Log time for Previous draft")).to_have_count(0)
+    button("Log time for Write introduction").click()
+    minutes = page.get_by_label("Time spent (minutes)", exact=True)
+    minutes.fill("2.5")
+    button("Save time").click()
+    expect(text(page, "Enter a positive whole number of minutes.")).to_be_visible()
+    minutes.fill("25")
+    button("Save time").click()
+    expect(text(page, "25 min logged on tasks")).to_be_visible()
+    expect(text(page, "30 min estimated")).to_have_count(0)
+    page.reload()
+    button("Analytics").click()
+    expect(text(page, "25 min logged on tasks")).to_be_visible()
+    button("Log task time").click()
+    button("Log time for Write introduction").click()
+    expect(minutes).to_have_value("25")
+    minutes.fill("")
+    button("Save time").click()
+    expect(text(page, "30 min estimated")).to_be_visible()
+    button("Weekly").click()
+    expect(text(page, "Weekly check-in")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS Review analytics ranges, task completion, missed commitments, routine consistency, goal progress, and saved time logs")
+
+
+def check_saved_reviews(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 2, 15, tzinfo=timezone.utc))
+    defaults = {"area": "Life", "projectId": None, "goalId": None, "today": True, "done": False}
+    tasks = [
+        dict(defaults, id="draft", order=1, title="Finish first draft", done=True, completedAt="2026-12-01T19:00:00Z"),
+        dict(defaults, id="citations", order=2, title="Check citations"),
+    ]
+    document = {"revision": 1, "importedSources": [], "recovery": None, "state": {
+        "user": {"name": "Review tester", "quarantineDays": 14, "onboarded": True, "dayKey": "2026-12-01"},
+        "areas": ["Life"], "projects": [], "goals": [], "ideas": [], "tasks": tasks,
+        "review": {"clearedInbox": False, "choseTomorrow": False, "archivedOne": False},
+    }}
+    payload = json.dumps(json.dumps(document))
+    page.add_init_script(f"if (!localStorage.getItem('{PLANNER_KEY}')) localStorage.setItem('{PLANNER_KEY}', {payload})")
+    page.goto(BASE + "/review")
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def carry():
+        return page.get_by_role("checkbox", name="Carry forward Check citations", exact=True).filter(visible=True)
+
+    expect(text(page, "Weekly check-in")).to_be_visible()
+    button("Daily").click()
+    expect(button("Next day")).to_be_disabled()
+    button("Previous day").click()
+    expect(text(page, "Tue, Dec 1, 2026")).to_be_visible()
+    expect(text(page, "Finish first draft")).to_be_visible()
+    expect(text(page, "Check citations").first).to_be_visible()
+    carry().click()
+    expect(carry()).to_have_attribute("aria-checked", "true")
+    page.get_by_label("Review notes", exact=True).fill("Double-check the sources.")
+    button("Save daily review").click()
+    expect(button("Update review")).to_be_visible()
+    button("View saved review").click()
+    expect(text(page, "Double-check the sources.")).to_be_visible()
+    expect(text(page, "Carried forward")).to_be_visible()
+    button("All reviews").click()
+    expect(button("Daily review Tue, Dec 1, 2026")).to_be_visible()
+
+    button("Daily").click()
+    expect(text(page, "Life · From an earlier review")).to_be_visible()
+    button("Weekly").click()
+    expect(text(page, "Nov 30 – Dec 6, 2026")).to_be_visible()
+    expect(text(page, "Finish first draft")).to_be_visible()
+    carry().click()
+    page.get_by_label("Review notes", exact=True).fill("Prepare the second draft.")
+    button("Save weekly review").click()
+    expect(button("Update review")).to_be_visible()
+
+    page.goto(BASE + "/plan")
+    page.get_by_role("checkbox", name="Complete Check citations", exact=True).click()
+    page.goto(BASE + "/review")
+    button("History").click()
+    expect(button("Daily review Tue, Dec 1, 2026")).to_be_visible()
+    button("Weekly review Nov 30 – Dec 6, 2026").click()
+    expect(text(page, "Prepare the second draft.")).to_be_visible()
+    expect(text(page, "Check citations")).to_have_count(2)
+    assert not requests, requests
+    context.close()
+    print("PASS daily and weekly recaps, midnight rollover, carry-forward, and saved History snapshots")
+
+
+def check_review_reminders(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.install(time=datetime(2026, 12, 2, 22, 59, 30, tzinfo=timezone.utc))
+    page.goto(BASE)
+    page.get_by_placeholder("Your name").fill("Reminder tester")
+    page.get_by_role("button", name="Begin", exact=True).click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    page.locator('a[href="/review"]').filter(visible=True).click()
+    button("Review reminders").click()
+    daily = page.get_by_role("switch", name="Daily review reminder", exact=True)
+    weekly = page.get_by_role("switch", name="Weekly review reminder", exact=True)
+    expect(daily).not_to_be_checked()
+    expect(weekly).not_to_be_checked()
+    daily.click()
+    weekly.click()
+    daily_time = page.get_by_label("Daily reminder time", exact=True)
+    weekly_time = page.get_by_label("Weekly reminder time", exact=True)
+    daily_time.fill("25:00")
+    button("Save reminders").click()
+    expect(text(page, "Enter a valid time for each enabled reminder, such as 8:00 PM or 20:00.")).to_be_visible()
+    daily_time.fill("5:00 PM")
+    weekly_time.fill("17:01")
+    button("Wednesday").click()
+    button("Save reminders").click()
+    expect(daily).to_have_count(0)
+    page.locator('a[href="/today"]').filter(visible=True).click()
+    page.clock.fast_forward(30_000)
+    expect(text(page, "Daily review reminder · Limiqo")).to_be_visible()
+
+    page.goto(BASE + "/review")
+    button("Review reminders").click()
+    expect(daily).to_be_checked()
+    expect(weekly).to_be_checked()
+    expect(daily_time).to_have_value("17:00")
+    expect(weekly_time).to_have_value("17:01")
+    daily.click()
+    button("Save reminders").click()
+    expect(daily).to_have_count(0)
+    page.clock.fast_forward(60_000)
+    expect(text(page, "Weekly review reminder · Limiqo")).to_be_visible()
+    button("Review reminders").click()
+    expect(daily).not_to_be_checked()
+    weekly.click()
+    button("Save reminders").click()
+    expect(weekly).to_have_count(0)
+    page.clock.fast_forward(7 * 24 * 60 * 60 * 1000)
+    expect(text(page, "Weekly review reminder · Limiqo")).to_have_count(0)
+    expect(text(page, "Daily review reminder · Limiqo")).to_have_count(0)
+    settings = page.evaluate(f"JSON.parse(localStorage.getItem('{PLANNER_KEY}')).state.reviewReminders")
+    assert settings == {"daily": {"enabled": False, "time": "17:00"},
+                        "weekly": {"enabled": False, "time": "17:01", "weekday": 4}}, settings
+    assert not requests, requests
+    context.close()
+    print("PASS Review reminder opt-in, time validation, weekday scheduling, browser prompts, and turning reminders off")
+
+
+def check_review_recommendations(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US", timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 5, 21, tzinfo=timezone.utc))
+
+    def repeat(next_id=None):
+        return {"repeat": "daily", "scheduleReminder": None, "deadlineReminder": None,
+                "scheduleDay": 1, "deadlineDay": None, "nextId": next_id}
+
+    tasks = [
+        {"id": "first", "title": "Morning reading", "scheduledFor": "2026-11-30T09:00", "done": True,
+         "completedAt": "2026-12-01T18:00:00Z", "automation": repeat("second")},
+        {"id": "second", "title": "Morning reading", "scheduledFor": "2026-12-02T09:00", "done": True,
+         "completedAt": "2026-12-03T18:00:00Z", "automation": repeat("third")},
+        {"id": "third", "title": "Morning reading", "scheduledFor": "2026-12-04T09:00", "automation": repeat()},
+        {"id": "overdue", "title": "Send forms", "dueDate": "2026-11-28"},
+        {"id": "rolled", "title": "Sort files"},
+        {"id": "old-goal", "title": "Plan garden beds", "goalId": "garden", "done": True, "completedAt": "2026-11-17T18:00:00Z"},
+        {"id": "next-goal", "title": "Clear garden beds", "goalId": "garden"},
+    ]
+    for index, task in enumerate(tasks):
+        for key, default in {"area": "Life", "projectId": None, "goalId": None, "today": False, "done": False, "order": index}.items():
+            task.setdefault(key, default)
+    document = {"revision": 1, "importedSources": [], "recovery": None, "state": {
+        "user": {"name": "Review tester", "quarantineDays": 14, "onboarded": True, "dayKey": "2026-12-05"},
+        "areas": ["Life"], "projects": [], "ideas": [], "tasks": tasks,
+        "goals": [{"id": "garden", "title": "Restore the garden", "note": "", "area": "Life", "projectId": None, "status": "active"}],
+        "review": {"clearedInbox": False, "choseTomorrow": False, "archivedOne": False},
+        "reviewHistory": {"saved": [], "rollovers": [
+            {"day": day, "tasks": [{"taskId": "rolled", "title": "Sort files", "area": "Life"}]}
+            for day in ("2026-12-01", "2026-12-02")
+        ]},
+    }}
+    payload = json.dumps(json.dumps(document))
+    page.add_init_script(f"if (!localStorage.getItem('{PLANNER_KEY}')) localStorage.setItem('{PLANNER_KEY}', {payload})")
+    page.goto(BASE + "/review")
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    button("Recommendations").click()
+    routine_reason = text(page, "3 occurrences of this routine slipped in the last 7 days.")
+    overdue_reason = text(page, "This task is still open. It was due on Nov 28, 2026.")
+    expect(routine_reason).to_be_visible()
+    expect(overdue_reason).to_be_visible()
+    expect(text(page, "This priority stayed unfinished on 2 days in the last 7 days.")).to_be_visible()
+    expect(text(page, "No steps were completed in the last 14 days. The last recorded completion was Nov 17, 2026.")).to_be_visible()
+    button("Set a new time for Morning reading").click()
+    expect(page.get_by_label("Scheduled date", exact=True)).to_have_value("2026-12-05")
+    page.get_by_label("Start time", exact=True).fill("6:00 PM")
+    button("Save schedule").click()
+    expect(routine_reason).to_have_count(0)
+    saved = page.evaluate(f"JSON.parse(localStorage.getItem('{PLANNER_KEY}')).state.tasks")
+    assert next(task["scheduledFor"] for task in saved if task["id"] == "third") == "2026-12-05T18:00"
+
+    button("Edit task Send forms").click()
+    button("Tomorrow").click()
+    button("Save changes").click()
+    expect(overdue_reason).to_have_count(0)
+    page.get_by_role("link", name="Open Goals for Restore the garden", exact=True).click()
+    expect(page).to_have_url(re.compile(r"/plan/goals\?area=Life$"))
+    expect(text(page, "Goals · Life")).to_be_visible()
+    expect(text(page, "Restore the garden").last).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS rule-based Review explanations and actions for routines, overdue tasks, carryovers, and goals")
+
+
 def migrate_and_restore(browser):
     context = browser.new_context(viewport={"width": 430, "height": 900})
     requests = guard_network(context)
@@ -1720,6 +1988,10 @@ with sync_playwright() as playwright:
     check_nutrition_workspace(browser)
     check_faith_workspace(browser)
     check_personal_workspace(browser)
+    check_review_analytics(browser)
+    check_saved_reviews(browser)
+    check_review_reminders(browser)
+    check_review_recommendations(browser)
     migrate_and_restore(browser)
     retry_failed_write(browser)
     preserve_unreadable_storage(browser)

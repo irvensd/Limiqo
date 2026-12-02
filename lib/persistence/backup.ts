@@ -6,6 +6,8 @@ import { readFitness, withFitnessLinks } from "../fitness";
 import { readNutrition } from "../nutrition";
 import { readFaith, withFaithTaskLinks } from "../faith";
 import { readPersonal, withPersonalTaskLinks } from "../personal";
+import { mergeReviewHistory, readReviewHistory, recordUnfinishedPriorities } from "../review-history";
+import { readReviewReminders } from "../review-reminders";
 import { localDateKey } from "../helpers";
 import { withLinkedProgress } from "../progress";
 import { isScheduledTime } from "../schedule";
@@ -149,10 +151,12 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
   const tasks = rows(root.tasks ?? (legacy ? [] : undefined), "Tasks", (row, id) => {
     const dueDate = row.dueDate ?? null;
     const estimateMinutes = row.estimateMinutes ?? null;
+    const timeSpentMinutes = row.timeSpentMinutes ?? null;
     const scheduledFor = row.scheduledFor ?? null;
     const automation = readTaskAutomation(row.automation);
     if (dueDate !== null && !isDateKey(dueDate)) throw new Error("A task has an invalid due date.");
     if (estimateMinutes !== null && !isEstimateMinutes(estimateMinutes)) throw new Error("A task has an invalid time estimate.");
+    if (timeSpentMinutes !== null && !isEstimateMinutes(timeSpentMinutes)) throw new Error("A task has invalid time spent.");
     if (scheduledFor !== null && !isScheduledTime(scheduledFor)) throw new Error("A task has an invalid scheduled date or time.");
 
     return {
@@ -167,6 +171,7 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
       completedAt: row.completedAt == null ? null : timestamp(row.completedAt, "Task completion"),
       dueDate,
       estimateMinutes,
+      ...(timeSpentMinutes === null ? {} : { timeSpentMinutes }),
       scheduledFor,
       ...(automation ? { automation } : {}),
     };
@@ -219,6 +224,8 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
       nutrition: readNutrition(root.nutrition),
       faith: withFaithTaskLinks(readFaith(root.faith), tasks),
       personal: withPersonalTaskLinks(readPersonal(root.personal), tasks),
+      reviewHistory: readReviewHistory(root.reviewHistory),
+      reviewReminders: readReviewReminders(root.reviewReminders),
       areas: [...areas.values()],
       hiddenAreas: [...areas.values()].filter((name) => hiddenAreas.has(name)),
       review: {
@@ -250,7 +257,8 @@ export function forToday(preview: ImportPreview, now: Date): ImportPreview {
   const { state } = preview;
   const notes = [...preview.notes];
   const tasks = currentTasks(state.tasks, state.user.dayKey, today, notes);
-  return { state: { ...state, tasks, user: { ...state.user, dayKey: today } }, notes };
+  const reviewHistory = recordUnfinishedPriorities(state, today);
+  return { state: { ...state, tasks, reviewHistory, user: { ...state.user, dayKey: today } }, notes };
 }
 
 export function readLegacySnapshot(raw: string): ImportPreview {
@@ -287,6 +295,8 @@ export function mergeImport(current: AppState, incoming: ImportPreview, now: Dat
   const combined = parseSnapshot({
     user: first.user,
     review: first.review,
+    reviewReminders: first.reviewReminders,
+    reviewHistory: mergeReviewHistory(first.reviewHistory, second.reviewHistory),
     areas: [...first.areas, ...second.areas],
     hiddenAreas: [
       ...first.hiddenAreas,
