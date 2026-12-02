@@ -65,7 +65,7 @@ test("migration rolls back an interruption and can run again", async () => {
 
     const repo = await openSqliteRepository(connection(database));
     assert.equal(await repo.load(), null);
-    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 11);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 12);
     assert.equal(database.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   } finally {
     database.close();
@@ -172,7 +172,7 @@ test("upgrading an existing database keeps its areas and defaults them to visibl
     assert.equal(database.prepare("PRAGMA user_version").get().user_version, 1);
     database.prepare("INSERT INTO areas VALUES (?, ?, ?)").run("Original", "original", 0);
     await openSqliteRepository(connection(database));
-    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 11);
+    assert.equal(database.prepare("PRAGMA user_version").get().user_version, 12);
     assert.equal(database.prepare("SELECT hidden_in_life FROM areas WHERE name = ?").get("Original").hidden_in_life, 0);
   } finally {
     database.close();
@@ -249,7 +249,7 @@ test("Career survives a planner upgrade, SQLite reopen and planner backup", asyn
   try {
     const original = await openSqliteRepository(connection(database));
     await original.save(null, document(linkedState()));
-    database.exec("ALTER TABLE profile DROP COLUMN career; ALTER TABLE profile DROP COLUMN portfolio; ALTER TABLE profile DROP COLUMN milestones; ALTER TABLE profile DROP COLUMN fitness; ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; PRAGMA user_version = 5;");
+    database.exec("ALTER TABLE profile DROP COLUMN career; ALTER TABLE profile DROP COLUMN portfolio; ALTER TABLE profile DROP COLUMN milestones; ALTER TABLE profile DROP COLUMN fitness; ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; ALTER TABLE profile DROP COLUMN personal; PRAGMA user_version = 5;");
 
     const repository = await openSqliteRepository(connection(database));
     const previous = await repository.load();
@@ -378,7 +378,7 @@ test("portfolio capacity, work links, and quarantine survive SQLite and backup",
   try {
     const original = await openSqliteRepository(connection(database));
     await original.save(null, document(linkedState()));
-    database.exec("ALTER TABLE profile DROP COLUMN portfolio; ALTER TABLE profile DROP COLUMN milestones; ALTER TABLE profile DROP COLUMN fitness; ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; PRAGMA user_version = 6;");
+    database.exec("ALTER TABLE profile DROP COLUMN portfolio; ALTER TABLE profile DROP COLUMN milestones; ALTER TABLE profile DROP COLUMN fitness; ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; ALTER TABLE profile DROP COLUMN personal; PRAGMA user_version = 6;");
     const repo = await openSqliteRepository(connection(database));
     const previous = await repo.load();
     assert.deepEqual(previous.state.portfolio.entries, []);
@@ -418,7 +418,7 @@ test("milestones group by target date and follow linked task completion through 
   try {
     const original = await openSqliteRepository(connection(database));
     await original.save(null, document(linkedState()));
-    database.exec("ALTER TABLE profile DROP COLUMN milestones; ALTER TABLE profile DROP COLUMN fitness; ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; PRAGMA user_version = 7;");
+    database.exec("ALTER TABLE profile DROP COLUMN milestones; ALTER TABLE profile DROP COLUMN fitness; ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; ALTER TABLE profile DROP COLUMN personal; PRAGMA user_version = 7;");
     const repo = await openSqliteRepository(connection(database));
     const previous = await repo.load();
     assert.deepEqual(previous.state.milestones, []);
@@ -458,7 +458,7 @@ test("fitness round-trips workouts, weights, and recurring Calendar bookings thr
   try {
     const original = await openSqliteRepository(connection(database));
     await original.save(null, document(linkedState()));
-    database.exec("ALTER TABLE profile DROP COLUMN fitness; ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; PRAGMA user_version = 8;");
+    database.exec("ALTER TABLE profile DROP COLUMN fitness; ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; ALTER TABLE profile DROP COLUMN personal; PRAGMA user_version = 8;");
     const repo = await openSqliteRepository(connection(database));
     const previous = await repo.load();
     assert.deepEqual(previous.state.fitness.routines, []);
@@ -501,7 +501,7 @@ test("nutrition targets and weekly grocery checkoffs survive migration and backu
   try {
     const original = await openSqliteRepository(connection(database));
     await original.save(null, document(linkedState()));
-    database.exec("ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; PRAGMA user_version = 9;");
+    database.exec("ALTER TABLE profile DROP COLUMN nutrition; ALTER TABLE profile DROP COLUMN faith; ALTER TABLE profile DROP COLUMN personal; PRAGMA user_version = 9;");
     const repo = await openSqliteRepository(connection(database));
     const previous = await repo.load();
     assert.deepEqual(previous.state.nutrition.targets, emptyNutrients());
@@ -543,7 +543,7 @@ test("Faith records and linked ministry tasks survive migration, backup, and rec
   try {
     const original = await openSqliteRepository(connection(database));
     await original.save(null, document(linkedState()));
-    database.exec("ALTER TABLE profile DROP COLUMN faith; PRAGMA user_version = 10;");
+    database.exec("ALTER TABLE profile DROP COLUMN faith; ALTER TABLE profile DROP COLUMN personal; PRAGMA user_version = 10;");
     const repo = await openSqliteRepository(connection(database));
     const previous = await repo.load();
     assert.deepEqual(previous.state.faith, { readingPlans: [], prayers: [], studies: [], commitments: [] });
@@ -579,6 +579,112 @@ test("Faith records and linked ministry tasks survive migration, backup, and rec
     assert.equal(restored.faith.prayers[0].answered, true);
     const removed = plannerReducer(restored, { type: "delete-task", id: "next-ministry" }, now);
     assert.equal(removed.faith.commitments.some(({ taskId }) => taskId === "next-ministry"), false);
+  } finally {
+    database.close();
+  }
+});
+
+test("Personal entries retain Calendar dates and reminders through recurrence, migration, and restore", async () => {
+  const { taskReminders } = require("../.test-build/task-automation.js");
+  const { mergeImport, parseSnapshot } = require("../.test-build/persistence/backup.js");
+  const database = new DatabaseSync(":memory:");
+  try {
+    const original = await openSqliteRepository(connection(database));
+    await original.save(null, document(linkedState()));
+    database.exec("ALTER TABLE profile DROP COLUMN personal; PRAGMA user_version = 11;");
+    const repo = await openSqliteRepository(connection(database));
+    const previous = await repo.load();
+    const emptyPersonal = { items: [], notes: [] };
+    assert.deepEqual(previous.state.personal, emptyPersonal);
+    const { personal: _unused, ...oldSnapshot } = previous.state;
+    assert.deepEqual(parseSnapshot(oldSnapshot).state.personal, emptyPersonal);
+
+    const item = { taskId: "routine", kind: "routine", person: " Alex ", details: " Wipe down and refill " };
+    const planning = { repeat: "weekly", scheduleReminder: 10, deadlineReminder: 0 };
+    const createRoutine = { type: "save-personal-item", item, title: "Kitchen reset",
+      timing: { dueDate: "2026-12-02", estimateMinutes: 20 }, planning };
+    let state = plannerReducer(previous.state, createRoutine, now);
+    assert.equal(state.tasks.find(({ id }) => id === "routine").area, "Personal");
+    assert.equal(state.personal.items[0].person, "Alex");
+    assert.equal(taskReminders(state.tasks).find(({ id }) => id === "routine-deadline").at, new Date(2026, 11, 2, 9).getTime());
+    state = plannerReducer(state, { type: "schedule-task", id: "routine", scheduledFor: "2026-12-03T14:00", planning }, now);
+    assert.equal(state.tasks.find(({ id }) => id === "routine").dueDate, "2026-12-03");
+
+    state = plannerReducer(state, { ...createRoutine, timing: { dueDate: "2026-12-04", estimateMinutes: 30 } }, now);
+    assert.equal(state.tasks.find(({ id }) => id === "routine").scheduledFor, "2026-12-04T14:00");
+    assert.equal(state.personal.items.length, 1);
+    assert.equal(taskReminders(state.tasks).find(({ id }) => id === "routine-schedule").at, new Date(2026, 11, 4, 13, 50).getTime());
+
+    state = plannerReducer(state, { type: "toggle-task", id: "routine" }, now, () => "next-routine");
+    const next = state.tasks.find(({ id }) => id === "next-routine");
+    assert.equal(next.scheduledFor, "2026-12-11T14:00");
+    assert.equal(next.dueDate, "2026-12-11");
+    assert.deepEqual(state.personal.items[1], { taskId: "next-routine", kind: "routine", person: "Alex", details: "Wipe down and refill" });
+    assert.deepEqual(taskReminders(state.tasks).map(({ id }) => id), ["next-routine-deadline", "next-routine-schedule"]);
+
+    state = plannerReducer(state, { type: "schedule-task", id: "next-routine", scheduledFor: null }, now);
+    const allDay = state.tasks.find(({ id }) => id === "next-routine");
+    assert.equal(allDay.dueDate, "2026-12-11");
+    assert.equal(allDay.scheduledFor, null);
+    assert.deepEqual(taskReminders(state.tasks).map(({ id }) => id), ["next-routine-deadline"]);
+
+    const note = { id: "note", title: "Weekend plans", body: "Bring a bag." };
+    state = plannerReducer(state, { type: "save-personal-note", note }, now);
+    await repo.save(previous, { ...previous, revision: previous.revision + 1, state });
+    const restored = readBackup(encodeBackup((await repo.load()).state));
+    assert.deepEqual(restored.state.personal, state.personal);
+    assert.deepEqual(mergeImport(previous.state, restored, now).state.personal, state.personal);
+    assert.deepEqual(mergeImport(restored.state, restored, now).state.personal, state.personal);
+    const withoutTask = plannerReducer(restored.state, { type: "delete-task", id: "next-routine" }, now);
+    const withoutNote = plannerReducer(withoutTask, { type: "delete-personal-note", id: "note" }, now);
+    assert.deepEqual(withoutNote.personal, { items: [state.personal.items[0]], notes: [] });
+  } finally {
+    database.close();
+  }
+});
+
+test("reading items and language goals reuse study sessions, task links, and planner backups", async () => {
+  const { readStudyPlan, readStudySession } = require("../.test-build/career.js");
+  const { mergeImport } = require("../.test-build/persistence/backup.js");
+  const database = new DatabaseSync(":memory:");
+  try {
+    const common = { status: "in-progress", goal: "", targetMinutes: null, nextStudyAction: "", sessions: [] };
+    const reading = { list: " Weekend reads ", author: "A. Reader", pagesRead: 15, totalPages: 120 };
+    const book = { ...common, kind: "reading", title: "Field notes", reading, nextStudyAction: "Read the second chapter" };
+    const language = { ...common, kind: "language", title: "Order lunch comfortably", language: " Spanish ", targetMinutes: 200 };
+    for (const pagesRead of [-1, 15.5, 121]) {
+      assert.throws(() => readStudyPlan({ ...book, reading: { ...reading, pagesRead } }, "invalid"), /pages/i);
+    }
+    assert.throws(() => readStudyPlan({ ...language, language: "" }, "invalid"), /Language/);
+    const session = { date: "2026-11-29", minutes: 20, notes: "Practiced a sample dialogue." };
+    assert.throws(() => readStudySession({ ...session, practice: "other" }, "invalid"), /practice type/);
+    assert.deepEqual(readStudySession(session, "legacy"), { id: "legacy", ...session });
+
+    const apply = (state, action) => plannerReducer(state, action, now, () => "read-chapter");
+    let state = apply(linkedState(), { type: "save-study-plan", plan: readStudyPlan(book, "book") });
+    state = apply(state, { type: "save-study-plan", plan: readStudyPlan(language, "spanish") });
+    state = apply(state, { type: "save-study-session", id: "book", session: readStudySession({ ...session, notes: "Chapter two." }, "reading-session") });
+    state = apply(state, { type: "create-study-task", id: "book" });
+    state = apply(state, { type: "bring-task-to-today", id: "read-chapter" });
+    state = apply(state, { type: "save-study-plan", plan: readStudyPlan({ ...book, reading: { ...reading, pagesRead: 45 } }, "book") });
+    state = apply(state, { type: "save-study-session", id: "spanish",
+      session: readStudySession({ ...session, practice: "speaking" }, "speaking-session") });
+
+    const repo = await openSqliteRepository(connection(database));
+    await repo.save(null, document(state));
+    const restored = readBackup(encodeBackup((await repo.load()).state));
+    assert.deepEqual(restored.state.career.studyPlans, state.career.studyPlans);
+    const [savedBook, savedGoal] = restored.state.career.studyPlans;
+    assert.deepEqual(savedBook.reading, { ...reading, list: "Weekend reads", pagesRead: 45 });
+    assert.equal(savedBook.sessions[0].notes, "Chapter two.");
+    assert.equal(savedBook.studyTaskId, "read-chapter");
+    assert.equal(restored.state.tasks.find(({ id }) => id === "read-chapter").today, true);
+    assert.equal(savedGoal.language, "Spanish");
+    assert.equal(savedGoal.sessions[0].practice, "speaking");
+    const extra = apply(restored.state, { type: "save-study-session", id: "spanish",
+      session: readStudySession({ ...session, practice: "listening" }, "listening-session") });
+    const merged = mergeImport(restored.state, { state: extra, notes: [] }, now);
+    assert.deepEqual(merged.state.career.studyPlans[1].sessions.map(({ practice }) => practice), ["speaking", "listening"]);
   } finally {
     database.close();
   }

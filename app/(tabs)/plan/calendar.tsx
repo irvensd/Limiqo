@@ -35,20 +35,21 @@ export default function CalendarScreen() {
   });
   const endLabel = formatCalendarDay(end, { month: "short", day: "numeric", year: "numeric" });
 
-  const byDay = new Map<string, { task: Task; time: string }[]>();
+  const personalTasks = new Set(state.personal.items.map(({ taskId }) => taskId));
+  const byDay = new Map<string, { task: Task; time: string | null }[]>();
   const available: Task[] = [];
   for (const task of state.tasks) {
     if (area && task.area !== area) continue;
-    if (task.scheduledFor) {
-      const day = task.scheduledFor.slice(0, 10);
+    const time = task.scheduledFor ?? null;
+    const day = time?.slice(0, 10) ?? (personalTasks.has(task.id) ? task.dueDate : null);
+    if (day) {
       const entries = byDay.get(day) ?? [];
-      entries.push({ task, time: task.scheduledFor });
+      entries.push({ task, time });
       byDay.set(day, entries);
-    } else if (!task.done) {
-      available.push(task);
     }
+    if (!time && !task.done) available.push(task);
   }
-  const agenda = (byDay.get(selectedDay) ?? []).sort((a, b) => a.time.localeCompare(b.time) || a.task.order - b.task.order);
+  const agenda = (byDay.get(selectedDay) ?? []).sort((a, b) => (a.time ?? "").localeCompare(b.time ?? "") || a.task.order - b.task.order);
 
   return (
     <>
@@ -95,12 +96,12 @@ export default function CalendarScreen() {
         </View>
         {agenda.length === 0 ? <Text style={styles.empty}>No tasks scheduled for this day.</Text> : null}
         {agenda.map(({ task, time }) => {
-          const label = formatScheduleTime(time);
+          const label = time ? formatScheduleTime(time) : "All day";
           return (
             <Pressable key={task.id} accessibilityRole="button"
               accessibilityLabel={`${label}, ${task.title}${task.done ? ", completed" : ""}`} accessibilityHint="Edit schedule"
               onPress={() => setEditing(task)} style={styles.event}>
-              <Text style={styles.eventTime}>{formatScheduleBlock(time, task.estimateMinutes)}</Text>
+              <Text style={styles.eventTime}>{time ? formatScheduleBlock(time, task.estimateMinutes) : label}</Text>
               <View style={styles.eventBody}>
                 <Text style={[styles.eventTitle, task.done && styles.done]}>{task.title}</Text>
                 <TaskTimingSummary task={task} />

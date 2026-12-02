@@ -5,6 +5,7 @@ import { readMilestones, withMilestoneLinks } from "../milestones";
 import { readFitness, withFitnessLinks } from "../fitness";
 import { readNutrition } from "../nutrition";
 import { readFaith, withFaithTaskLinks } from "../faith";
+import { readPersonal, withPersonalTaskLinks } from "../personal";
 import { localDateKey } from "../helpers";
 import { withLinkedProgress } from "../progress";
 import { isScheduledTime } from "../schedule";
@@ -217,6 +218,7 @@ export function parseSnapshot(value: unknown, legacy = false): ImportPreview {
       fitness: withFitnessLinks(readFitness(root.fitness), tasks),
       nutrition: readNutrition(root.nutrition),
       faith: withFaithTaskLinks(readFaith(root.faith), tasks),
+      personal: withPersonalTaskLinks(readPersonal(root.personal), tasks),
       areas: [...areas.values()],
       hiddenAreas: [...areas.values()].filter((name) => hiddenAreas.has(name)),
       review: {
@@ -276,6 +278,7 @@ export function mergeImport(current: AppState, incoming: ImportPreview, now: Dat
   };
   const first = device.state;
   const second = imported.state;
+  const personalTasks = new Set(first.personal.items.map(({ taskId }) => taskId));
   const commitmentTasks = new Set(first.faith.commitments.map(({ taskId }) => taskId));
   const bookedTasks = new Set(first.fitness.bookings.map(({ taskId }) => taskId));
   const loggedTasks = new Set(first.fitness.workouts.map(({ taskId }) => taskId));
@@ -294,6 +297,10 @@ export function mergeImport(current: AppState, incoming: ImportPreview, now: Dat
     tasks: merge(first.tasks, second.tasks),
     ideas: merge(first.ideas, second.ideas),
     milestones: merge(first.milestones, second.milestones),
+    personal: {
+      items: [...first.personal.items, ...second.personal.items.filter(({ taskId }) => !personalTasks.has(taskId))],
+      notes: merge(first.personal.notes, second.personal.notes),
+    },
     faith: {
       readingPlans: merge(first.faith.readingPlans, second.faith.readingPlans),
       prayers: merge(first.faith.prayers, second.faith.prayers),

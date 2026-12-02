@@ -5,6 +5,7 @@ import { readMilestones, withMilestoneLinks } from "../milestones";
 import { readFitness, withFitnessLinks } from "../fitness";
 import { readNutrition } from "../nutrition";
 import { readFaith, withFaithTaskLinks } from "../faith";
+import { readPersonal, withPersonalTaskLinks } from "../personal";
 import { withLinkedProgress } from "../progress";
 import { readTaskAutomation } from "../task-automation";
 import { PlannerConflict, type PlannerDocument, type PlannerRepository } from "./repository";
@@ -38,6 +39,7 @@ type ProfileRow = {
   fitness: string | null;
   nutrition: string | null;
   faith: string | null;
+  personal: string | null;
 };
 
 const migrations = [
@@ -123,6 +125,7 @@ const migrations = [
   "ALTER TABLE profile ADD COLUMN fitness TEXT;",
   "ALTER TABLE profile ADD COLUMN nutrition TEXT;",
   "ALTER TABLE profile ADD COLUMN faith TEXT;",
+  "ALTER TABLE profile ADD COLUMN personal TEXT;",
 ];
 
 async function migrate(db: SqliteConnection) {
@@ -254,6 +257,7 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
             fitness: withFitnessLinks(readFitness(profile.fitness === null ? undefined : JSON.parse(profile.fitness)), tasks),
             nutrition: readNutrition(profile.nutrition === null ? undefined : JSON.parse(profile.nutrition)),
             faith: withFaithTaskLinks(readFaith(profile.faith === null ? undefined : JSON.parse(profile.faith)), tasks),
+            personal: withPersonalTaskLinks(readPersonal(profile.personal === null ? undefined : JSON.parse(profile.personal)), tasks),
             tasks: tasks.map(({ automation, ...task }) => {
               const options = automation && readTaskAutomation(JSON.parse(automation));
               return { ...task, today: Boolean(task.today), done: Boolean(task.done), ...(options ? { automation: options } : {}) };
@@ -270,15 +274,15 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
         const { user, review } = next.state;
         await db.runAsync(
           `INSERT INTO profile (id, revision, name, quarantine_days, onboarded, day_key, cleared_inbox,
-            chose_tomorrow, archived_one, imported_sources, recovery, capacity_day, capacity_minutes, career, portfolio, milestones, fitness, nutrition, faith)
-           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            chose_tomorrow, archived_one, imported_sources, recovery, capacity_day, capacity_minutes, career, portfolio, milestones, fitness, nutrition, faith, personal)
+           VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (id) DO UPDATE SET revision = excluded.revision, name = excluded.name,
             quarantine_days = excluded.quarantine_days, onboarded = excluded.onboarded, day_key = excluded.day_key,
             cleared_inbox = excluded.cleared_inbox, chose_tomorrow = excluded.chose_tomorrow,
             archived_one = excluded.archived_one, imported_sources = excluded.imported_sources, recovery = excluded.recovery,
             capacity_day = excluded.capacity_day, capacity_minutes = excluded.capacity_minutes, career = excluded.career,
             portfolio = excluded.portfolio, milestones = excluded.milestones, fitness = excluded.fitness, nutrition = excluded.nutrition,
-            faith = excluded.faith`,
+            faith = excluded.faith, personal = excluded.personal`,
           next.revision, user.name, user.quarantineDays, Number(user.onboarded), user.dayKey, Number(review.clearedInbox),
           Number(review.choseTomorrow), Number(review.archivedOne), JSON.stringify(next.importedSources), next.recovery,
           user.capacity?.day ?? null, user.capacity?.minutes ?? null, JSON.stringify(next.state.career),
@@ -287,6 +291,7 @@ export async function openSqliteRepository(db: SqliteConnection): Promise<Planne
           JSON.stringify(next.state.fitness),
           JSON.stringify(next.state.nutrition),
           JSON.stringify(next.state.faith),
+          JSON.stringify(next.state.personal),
         );
         await saveLists(db, previous?.state, next.state);
       });

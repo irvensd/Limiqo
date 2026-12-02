@@ -43,7 +43,8 @@ export function useTaskTiming(timing?: Partial<TaskTiming>) {
   };
 }
 
-export default function TaskTimingFields({ draft, setDraft, dateError, estimateError }: ReturnType<typeof useTaskTiming>["fields"]) {
+export default function TaskTimingFields({ draft, setDraft, dateError, estimateError, dateLabel = "Due date" }:
+  ReturnType<typeof useTaskTiming>["fields"] & { dateLabel?: string }) {
   const { now } = useStore();
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
@@ -58,9 +59,9 @@ export default function TaskTimingFields({ draft, setDraft, dateError, estimateE
 
   return (
     <View style={styles.fields}>
-      <Text style={fieldStyles.label}>Due date</Text>
+      <Text style={fieldStyles.label}>{dateLabel}</Text>
       <TextInput
-        accessibilityLabel="Due date"
+        accessibilityLabel={dateLabel}
         value={draft.dueDate}
         onChangeText={setDate}
         placeholder="YYYY-MM-DD"
@@ -71,7 +72,7 @@ export default function TaskTimingFields({ draft, setDraft, dateError, estimateE
       />
       {dateError ? <Text accessibilityRole="alert" style={fieldStyles.hint}>Enter a valid date in YYYY-MM-DD format.</Text> : null}
       <View style={styles.shortcuts}>
-        <FilterChoices label="Due date shortcuts" value={draft.dueDate} onChange={setDate} choices={[
+        <FilterChoices label={dateLabel + " shortcuts"} value={draft.dueDate} onChange={setDate} choices={[
           { value: localDateKey(now), title: "Today" },
           { value: localDateKey(tomorrow), title: "Tomorrow" },
           { value: "", title: "No date" },

@@ -15,6 +15,7 @@ import { withMilestoneLinks, type Milestone } from "./milestones";
 import { withFitnessLinks, type Routine, type Workout, type WeighIn } from "./fitness";
 import { groceryList, reconcileGroceryChecks, type Meal, type Nutrients } from "./nutrition";
 import { faithCommitmentKinds, withFaithTaskLinks, type FaithCommitment, type FaithStudy, type Prayer, type ReadingPlan } from "./faith";
+import { personalNeedsDate, withPersonalTaskLinks, type PersonalItem, type PersonalNote } from "./personal";
 import { withLinkedProgress } from "./progress";
 import { isScheduledTime, weekDates } from "./schedule";
 import { nextTaskOccurrence, updateTaskAutomation } from "./task-automation";
@@ -22,6 +23,9 @@ import { isDateKey, isEstimateMinutes } from "./task-timing";
 
 export type Action =
   | { type: "toggle-task"; id: string }
+  | { type: "save-personal-item"; item: PersonalItem; title: string; timing: TaskTiming; planning: TaskPlanning }
+  | { type: "save-personal-note"; note: PersonalNote }
+  | { type: "delete-personal-note"; id: string }
   | { type: "save-reading-plan"; plan: ReadingPlan }
   | { type: "delete-reading-plan"; id: string }
   | { type: "set-reading-progress"; id: string; passageId: string; done: boolean }
@@ -172,6 +176,34 @@ function reduce(
       return { ...state, faith: { ...state.faith, studies: upsertById(state.faith.studies, action.study) } };
     case "delete-faith-study":
       return { ...state, faith: { ...state.faith, studies: state.faith.studies.filter(({ id }) => id !== action.id) } };
+    case "save-personal-item": {
+      const { item, title, timing, planning } = action;
+      const id = item.taskId;
+      const current = state.tasks.find((task) => task.id === id);
+      const exists = state.personal.items.some((entry) => entry.taskId === id);
+      if (!id || !title.trim() || !validTiming(timing) || Boolean(current) !== exists) return state;
+      if (personalNeedsDate(item.kind) && !timing.dueDate && !current?.scheduledFor) return state;
+
+      let next = state;
+      if (!current) {
+        const area = state.areas.find((name) => name.toLowerCase() === "personal") ?? "Personal";
+        next = reduce(next, { type: "add-area", name: area }, now, createId);
+        next = reduce(next, { type: "capture-task", id, title, area, timing }, now, createId);
+      }
+      const savedItem = { ...item, person: item.person.trim(), details: item.details.trim() };
+      const items = exists
+        ? next.personal.items.map((entry) => entry.taskId === id ? savedItem : entry)
+        : [...next.personal.items, savedItem];
+      return reduce({ ...next, personal: { ...next.personal, items } }, { type: "edit-task", id, title, timing, planning }, now, createId);
+    }
+    case "save-personal-note": {
+      const title = action.note.title.trim();
+      if (!action.note.id || !title) return state;
+      const notes = upsertById(state.personal.notes, { ...action.note, title, body: action.note.body.trim() });
+      return { ...state, personal: { ...state.personal, notes } };
+    }
+    case "delete-personal-note":
+      return { ...state, personal: { ...state.personal, notes: state.personal.notes.filter(({ id }) => id !== action.id) } };
     case "create-faith-commitment": {
       const { commitment, timing } = action;
       const title = action.title.trim();
@@ -359,7 +391,11 @@ function reduce(
       const fitness = booking ? { ...state.fitness, bookings: [...state.fitness.bookings, { ...booking, taskId: created.id }] } : state.fitness;
       const commitment = state.faith.commitments.find(({ taskId }) => taskId === current.id);
       const faith = commitment ? { ...state.faith, commitments: [...state.faith.commitments, { ...commitment, taskId: created.id }] } : state.faith;
-      return { ...state, tasks: [created, ...tasks], career: { ...state.career, jobApplications }, fitness, faith };
+      const personalItem = state.personal.items.find(({ taskId }) => taskId === current.id);
+      const personal = personalItem
+        ? { ...state.personal, items: [...state.personal.items, { ...personalItem, taskId: created.id }] }
+        : state.personal;
+      return { ...state, tasks: [created, ...tasks], career: { ...state.career, jobApplications }, fitness, faith, personal };
     }
     case "capture-task":
     case "create-project-task": {
@@ -394,11 +430,19 @@ function reduce(
     case "edit-today-task": {
       const title = action.title.trim();
       if (!title || !validTiming(action.timing)) return state;
+      const personal = state.personal.items.find(({ taskId }) => taskId === action.id);
       return {
         ...state,
-        tasks: state.tasks.map((task) =>
-          task.id === action.id ? updateTaskAutomation(task, { ...task, title, ...action.timing }, action.planning) : task,
-        ),
+        tasks: state.tasks.map((task) => {
+          if (task.id !== action.id) return task;
+          const next = { ...task, title, ...action.timing };
+          if (task.scheduledFor && personal && personalNeedsDate(personal.kind)) {
+            const day = next.dueDate ?? task.scheduledFor.slice(0, 10);
+            next.dueDate = day;
+            next.scheduledFor = day + task.scheduledFor.slice(10);
+          }
+          return updateTaskAutomation(task, next, action.planning);
+        }),
       };
     }
     case "schedule-task": {
@@ -406,11 +450,13 @@ function reduce(
       if (scheduledFor !== null && !isScheduledTime(scheduledFor)) return state;
       const task = state.tasks.find((item) => item.id === id);
       if (!task || ((task.scheduledFor ?? null) === scheduledFor && !action.planning)) return state;
-      return {
-        ...state,
-        tasks: state.tasks.map((item) => item.id === id
-          ? updateTaskAutomation(item, { ...item, scheduledFor }, action.planning) : item),
-      };
+      const personal = state.personal.items.find(({ taskId }) => taskId === id);
+      const next = { ...task, scheduledFor };
+      if (scheduledFor && personal && personalNeedsDate(personal.kind)) {
+        next.dueDate = scheduledFor.slice(0, 10);
+      }
+      return { ...state, tasks: state.tasks.map((item) => item.id === id
+        ? updateTaskAutomation(task, next, action.planning) : item) };
     }
     case "set-daily-capacity": {
       const { minutes } = action;
@@ -809,8 +855,10 @@ export function plannerReducer(
     ? next.milestones : withMilestoneLinks(next.milestones, next);
   const fitness = next.fitness === state.fitness && next.tasks === state.tasks ? next.fitness : withFitnessLinks(next.fitness, next.tasks);
   const faith = next.tasks === state.tasks ? next.faith : withFaithTaskLinks(next.faith, next.tasks);
-  return withLinkedProgress(career === next.career && portfolio === next.portfolio && milestones === next.milestones && fitness === next.fitness && faith === next.faith
-    ? next : { ...next, career, portfolio, milestones, fitness, faith });
+  const personal = next.tasks === state.tasks ? next.personal : withPersonalTaskLinks(next.personal, next.tasks);
+  return withLinkedProgress(career === next.career && portfolio === next.portfolio && milestones === next.milestones
+    && fitness === next.fitness && faith === next.faith && personal === next.personal
+    ? next : { ...next, career, portfolio, milestones, fitness, faith, personal });
 }
 
 export function advanceDay(state: AppState, now: Date): AppState {

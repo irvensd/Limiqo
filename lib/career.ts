@@ -28,20 +28,31 @@ export type ApplicationStage = (typeof applicationStages)[number]["value"];
 export type JobEvent = { kind: "interview" | "follow-up"; taskId: string };
 export type JobApplication = { id: string; company: string; role: string; url: string; stage: ApplicationStage; events: JobEvent[] };
 export const studyKinds = [{ value: "skill", title: "Skill" }, { value: "course", title: "Course" }, { value: "lab", title: "Lab" }] as const;
+const learningKinds = [...studyKinds, { value: "reading", title: "Reading" }, { value: "language", title: "Language" }] as const;
+
+export const languagePracticeKinds = [
+  { value: "listening", title: "Listening" }, { value: "speaking", title: "Speaking" },
+  { value: "reading", title: "Reading" }, { value: "writing", title: "Writing" },
+] as const;
+
+export type LanguagePractice = (typeof languagePracticeKinds)[number]["value"];
 export const studyStatuses = [
   { value: "planned", title: "Planned" }, { value: "in-progress", title: "In progress" }, { value: "completed", title: "Completed" },
 ] as const;
-export type StudySession = { id: string; date: string; minutes: number; notes: string };
+export type StudySession = { id: string; date: string; minutes: number; notes: string; practice?: LanguagePractice };
+export type ReadingDetails = { list: string; author: string; pagesRead: number; totalPages: number | null };
 export type StudyPlan = {
   id: string;
   title: string;
-  kind: (typeof studyKinds)[number]["value"];
+  kind: (typeof learningKinds)[number]["value"];
   status: (typeof studyStatuses)[number]["value"];
   goal: string;
   targetMinutes: number | null;
   nextStudyAction: string;
   studyTaskId: string | null;
   sessions: StudySession[];
+  reading?: ReadingDetails;
+  language?: string;
 };
 export type Career = { objectives: CareerObjective[]; certifications: Certification[]; jobApplications: JobApplication[]; studyPlans: StudyPlan[] };
 
@@ -107,24 +118,45 @@ export function readStudySession(row: Record<string, unknown>, id: string): Stud
   if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
     throw new Error("Enter a session length from 1 to 1,440 minutes.");
   }
-  return { id, date, minutes, notes: field(row.notes, "Session notes") };
+  const practice = languagePracticeKinds.find(({ value }) => value === row.practice)?.value;
+  if (row.practice != null && !practice) throw new Error("Choose a practice type.");
+  return { id, date, minutes, notes: field(row.notes, "Session notes"), ...(practice ? { practice } : {}) };
 }
 
 export function readStudyPlan(row: Record<string, unknown>, id: string): StudyPlan {
-  const kind = studyKinds.find(({ value }) => value === row.kind)?.value;
+  const kind = learningKinds.find(({ value }) => value === row.kind)?.value;
   const status = studyStatuses.find(({ value }) => value === row.status)?.value;
   if (!kind || !status) throw new Error("Choose a study plan type and status.");
   const { targetMinutes } = row;
   if (targetMinutes !== null && (typeof targetMinutes !== "number" || !Number.isSafeInteger(targetMinutes) || targetMinutes < 1)) {
     throw new Error("Enter a positive whole number for your study target.");
   }
+  const goal = field(row.goal, "Learning goal");
+  const language = kind === "language" ? field(row.language, "Language", true) : undefined;
   return {
-    id, title: field(row.title, "Study plan name", true), kind, status,
-    goal: field(row.goal, "Learning goal"), targetMinutes,
+    id, title: field(row.title, kind === "reading" ? "Title" : kind === "language" ? "Language goal" : "Study plan name", true), kind, status,
+    goal, targetMinutes,
+    ...(kind === "reading" ? { reading: readReadingDetails(row.reading) } : {}),
+    ...(language ? { language } : {}),
     nextStudyAction: field(row.nextStudyAction, "Next study action"),
     studyTaskId: row.studyTaskId == null ? null : field(row.studyTaskId, "Study task ID", true),
     sessions: rows(row.sessions, readStudySession),
   };
+}
+
+function readReadingDetails(value: unknown): ReadingDetails {
+  const row = record(value);
+  const { pagesRead, totalPages } = row;
+  if (typeof pagesRead !== "number" || !Number.isSafeInteger(pagesRead) || pagesRead < 0) {
+    throw new Error("Enter a whole number of pages read, starting at zero.");
+  }
+  if (totalPages !== null && (typeof totalPages !== "number" || !Number.isSafeInteger(totalPages) || totalPages < 1)) {
+    throw new Error("Enter a positive whole number for the total pages.");
+  }
+  if (totalPages !== null && pagesRead > totalPages) {
+    throw new Error("Pages read can’t exceed the total pages.");
+  }
+  return { list: field(row.list, "Reading list name", true), author: field(row.author, "Author"), pagesRead, totalPages };
 }
 
 export function readJobApplication(row: Record<string, unknown>, id: string): JobApplication {

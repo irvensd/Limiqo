@@ -5,6 +5,7 @@ import type { Milestone } from "./milestones";
 import { emptyFitness, type Fitness } from "./fitness";
 import { emptyNutrition, type Nutrition } from "./nutrition";
 import { emptyFaith, type Faith } from "./faith";
+import { emptyPersonal, type Personal } from "./personal";
 
 export const DEFAULT_AREAS = ["Career", "Product", "Fitness", "Ministry", "Life"] as const;
 export type Area = string;
@@ -87,6 +88,7 @@ export type AppState = {
   fitness: Fitness;
   nutrition: Nutrition;
   faith: Faith;
+  personal: Personal;
   areas: string[];
   hiddenAreas: string[];
   review: {
@@ -111,6 +113,7 @@ export function createSeed(name = "", now = new Date()): AppState {
     fitness: emptyFitness(),
     nutrition: emptyNutrition(),
     faith: emptyFaith(),
+    personal: emptyPersonal(),
     review: {
       clearedInbox: false,
       choseTomorrow: false,

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "expo-router";
-import { ArrowUpRight, BookOpen, Briefcase, ForkKnife, PencilSimple, Stack, Target, Wallet } from "phosphor-react-native";
+import { ArrowUpRight, BookOpen, Briefcase, ForkKnife, NotePencil, PencilSimple, Stack, Target, Wallet } from "phosphor-react-native";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import CommandPage from "@/components/CommandPage";
 import FilterChoices from "@/components/FilterChoices";
@@ -126,6 +126,16 @@ export default function LifeScreen() {
               <Text style={styles.detail}>Reading, prayer, study, and ministry</Text>
             </View>
             <ArrowUpRight size={16} color={colors.primary} />
+          </Pressable>
+        </Link>
+        <Link href="/personal" asChild>
+          <Pressable accessibilityLabel="Personal" style={styles.career}>
+            <NotePencil size={24} color={colors.accent} />
+            <View style={styles.financeText}>
+              <Text style={styles.name}>Personal</Text>
+              <Text style={styles.detail}>Appointments, routines, follow-ups, and notes</Text>
+            </View>
+            <ArrowUpRight size={16} color={colors.accent} />
           </Pressable>
         </Link>
         <View style={styles.heading}>

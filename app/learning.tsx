@@ -11,7 +11,10 @@ import SwapTodaySheet from "@/components/SwapTodaySheet";
 import { SectionLabel } from "@/components/Type";
 import { fieldStyles, SheetActions } from "@/components/fields";
 import { colors, fonts } from "@/constants/theme";
-import { readStudyPlan, readStudySession, studyKinds, studyStatuses, type StudyPlan, type StudySession } from "@/lib/career";
+import {
+  languagePracticeKinds, readStudyPlan, readStudySession, studyKinds, studyStatuses,
+  type LanguagePractice, type StudyPlan, type StudySession,
+} from "@/lib/career";
 import type { Task } from "@/lib/data";
 import { localDateKey, todayIsFull, uid } from "@/lib/helpers";
 import type { Action } from "@/lib/planner";
@@ -19,14 +22,35 @@ import { formatCalendarDay } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
-type Editor = { type: "plan"; plan?: StudyPlan } | { type: "session"; plan: StudyPlan; session?: StudySession };
+type Editor =
+  | { type: "plan"; kind?: StudyPlan["kind"]; plan?: StudyPlan; list?: string }
+  | { type: "session"; plan: StudyPlan; session?: StudySession };
 
-const kindLabels = new Map(studyKinds.map(({ value, title }) => [value, title]));
-const statusLabels = new Map(studyStatuses.map(({ value, title }) => [value, title]));
+const sections = [
+  { value: "study", title: "Study plans" }, { value: "reading", title: "Reading lists" }, { value: "language", title: "Language goals" },
+] as const;
+const emptyMessages = {
+  study: "Pick a skill, course, or lab to work on and log the time you spend on it.",
+  reading: "Give a reading list a name, then add books or articles to it and track what you finish.",
+  language: "Set a goal for a language you’re learning and log your practice as you go.",
+};
+const readingStatuses = [
+  { value: "planned", title: "To read" }, { value: "in-progress", title: "Reading" }, { value: "completed", title: "Finished" },
+] as const;
+const practiceChoices = [{ value: "", title: "General" }, ...languagePracticeKinds] as const;
+const kindLabels = new Map<StudyPlan["kind"], string>(studyKinds.map(({ value, title }) => [value, title]));
+const practiceLabels = new Map(languagePracticeKinds.map(({ value, title }) => [value, title]));
+
+function planLabel(kind: StudyPlan["kind"]) {
+  if (kind === "reading") return "reading item";
+  if (kind === "language") return "language goal";
+  return "study plan";
+}
 
 export default function LearningScreen() {
   const { state, dispatch, now } = useStore();
   const { say } = useUI();
+  const [view, setView] = useState<(typeof sections)[number]["value"]>("study");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [swap, setSwap] = useState<Task | null>(null);
   if (!state.user.onboarded) return <Redirect href="/" />;
@@ -35,80 +59,128 @@ export default function LearningScreen() {
   const full = todayIsFull(state.tasks);
   const tasks = new Map(state.tasks.map((task) => [task.id, task]));
 
+  const plans = state.career.studyPlans.filter((plan) =>
+    view === "study" ? plan.kind !== "reading" && plan.kind !== "language" : plan.kind === view);
+  const readingLists = new Map<string, { name: string; items: StudyPlan[] }>();
+  for (const plan of plans) {
+    if (!plan.reading) continue;
+    const name = plan.reading.list;
+    const key = name.toLowerCase();
+    const group = readingLists.get(key) ?? { name, items: [] };
+    group.items.push(plan);
+    readingLists.set(key, group);
+  }
+  const newKind = view === "study" ? "skill" : view;
+
+  function renderPlan(plan: StudyPlan) {
+    const minutes = plan.sessions.reduce((total, session) => total + session.minutes, 0);
+    const sessions = [...plan.sessions].sort((a, b) => b.date.localeCompare(a.date));
+    const task = plan.studyTaskId ? tasks.get(plan.studyTaskId) : undefined;
+    const progress = plan.targetMinutes === null ? null : minutes / plan.targetMinutes * 100;
+    const reading = plan.reading;
+    const status = (reading ? readingStatuses : studyStatuses).find(({ value }) => value === plan.status)?.title;
+    const subtitle = [reading ? reading.author : plan.language ?? kindLabels.get(plan.kind), status].filter(Boolean).join(" · ");
+    const practiceTotals = new Map<LanguagePractice, number>();
+    if (plan.kind === "language") {
+      for (const { practice, minutes } of sessions) {
+        if (practice) practiceTotals.set(practice, (practiceTotals.get(practice) ?? 0) + minutes);
+      }
+    }
+
+    return (
+      <View key={plan.id} style={styles.card}>
+        <Pressable style={styles.row} accessibilityRole="button" accessibilityLabel={`Edit ${planLabel(plan.kind)} ${plan.title}`}
+          onPress={() => setEditor({ type: "plan", plan })}>
+          <View style={styles.identity}>
+            <Text style={styles.heading}>{plan.title}</Text>
+            <Text style={styles.detail}>{subtitle}</Text>
+          </View>
+          <PencilSimple size={17} color={colors.mutedForeground} />
+        </Pressable>
+        {plan.goal ? <Text style={styles.detail}>{plan.goal}</Text> : null}
+        {reading ? (
+          <View style={styles.identity}>
+            <Text style={styles.value}>{reading.totalPages
+              ? `${reading.pagesRead} of ${reading.totalPages} pages read`
+              : `${reading.pagesRead} ${reading.pagesRead === 1 ? "page" : "pages"} read`}</Text>
+            {reading.totalPages ? <LearningProgress label="Pages read progress" value={reading.pagesRead / reading.totalPages * 100} /> : null}
+          </View>
+        ) : null}
+        <Text style={styles.value}>{plan.targetMinutes === null
+          ? minutes + " min logged"
+          : minutes + " of " + plan.targetMinutes + " min logged"} · {sessions.length} {sessions.length === 1 ? "session" : "sessions"}</Text>
+        {progress !== null ? <LearningProgress label={plan.kind === "language" ? "Practice time progress" : "Study time progress"} value={progress} /> : null}
+        {practiceTotals.size ? (
+          <Text style={styles.detail}>{languagePracticeKinds.flatMap(({ value, title }) =>
+            practiceTotals.has(value) ? [`${title} ${practiceTotals.get(value)} min`] : []).join(" · ")}</Text>
+        ) : null}
+        {plan.status !== "completed" && plan.nextStudyAction ? (
+          <View style={styles.group}>
+            <Text style={styles.detail}>{task?.done ? "Study action completed" : "Next study action"}</Text>
+            <Text style={styles.value}>{task?.title ?? plan.nextStudyAction}</Text>
+            <View style={styles.actions}>
+              {!task ? <ActionChip label="Create study task" onPress={async () => {
+                if (await dispatch({ type: "create-study-task", id: plan.id })) say("Study task saved to Up next.");
+              }} /> : null}
+              {task && !task.done && !task.today ? (
+                <ActionChip label={full ? "Swap onto Today" : "Add to Today"} tone="primary" onPress={() => {
+                  if (full) setSwap(task);
+                  else void dispatch({ type: "bring-task-to-today", id: task.id });
+                }} />
+              ) : null}
+              {task?.today && !task.done ? (
+                <Link href="/(tabs)/today" asChild>
+                  <Pressable style={styles.linkButton}><Text style={styles.link}>View on Today</Text></Pressable>
+                </Link>
+              ) : null}
+            </View>
+          </View>
+        ) : null}
+        <View style={styles.group}>
+          <View style={[styles.row, styles.wrap]}>
+            <SectionLabel>Session log</SectionLabel>
+            <ActionChip label="Log session" onPress={() => setEditor({ type: "session", plan })} />
+          </View>
+          {!sessions.length ? <Text style={styles.detail}>No sessions logged yet.</Text> : null}
+          {sessions.map((session) => (
+            <Pressable key={session.id} style={styles.row} accessibilityRole="button"
+              accessibilityLabel={`Edit study session on ${session.date} for ${plan.title}`}
+              onPress={() => setEditor({ type: "session", plan, session })}>
+              <View style={styles.identity}>
+                <Text style={styles.value}>
+                  {formatCalendarDay(session.date, { month: "short", day: "numeric", year: "numeric" })} · {session.minutes} min
+                  {session.practice ? " · " + practiceLabels.get(session.practice) : ""}
+                </Text>
+                {session.notes ? <Text style={styles.detail}>{session.notes}</Text> : null}
+              </View>
+              <PencilSimple size={15} color={colors.mutedForeground} />
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    );
+  }
+
   return (
     <>
       <CommandPage title="Learning" kicker="Career" parent="/career">
         <View style={styles.list}>
-          <PrimaryButton label="Add study plan" onPress={() => setEditor({ type: "plan" })} />
-          {!state.career.studyPlans.length ? <Text style={styles.detail}>Pick a skill, course, or lab to work on and log the time you spend on it.</Text> : null}
-          {state.career.studyPlans.map((plan) => {
-            const minutes = plan.sessions.reduce((total, session) => total + session.minutes, 0);
-            const sessions = [...plan.sessions].sort((a, b) => b.date.localeCompare(a.date));
-            const task = plan.studyTaskId ? tasks.get(plan.studyTaskId) : undefined;
-            const progress = plan.targetMinutes === null ? null : Math.min(100, Math.floor(minutes / plan.targetMinutes * 100));
-            return (
-              <View key={plan.id} style={styles.card}>
-                <Pressable style={styles.row} accessibilityRole="button" accessibilityLabel={"Edit study plan " + plan.title}
-                  onPress={() => setEditor({ type: "plan", plan })}>
-                  <View style={styles.identity}>
-                    <Text style={styles.heading}>{plan.title}</Text>
-                    <Text style={styles.detail}>{kindLabels.get(plan.kind)} · {statusLabels.get(plan.status)}</Text>
-                  </View>
-                  <PencilSimple size={17} color={colors.mutedForeground} />
-                </Pressable>
-                {plan.goal ? <Text style={styles.detail}>{plan.goal}</Text> : null}
-                <Text style={styles.value}>{plan.targetMinutes === null
-                  ? minutes + " min logged"
-                  : minutes + " of " + plan.targetMinutes + " min logged"} · {sessions.length} {sessions.length === 1 ? "session" : "sessions"}</Text>
-                {progress !== null ? (
-                  <View style={styles.track} accessibilityRole="progressbar" accessibilityLabel="Study time progress"
-                    aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
-                    <View style={[styles.bar, { width: `${progress}%` }]} />
-                  </View>
-                ) : null}
-                {plan.status !== "completed" && plan.nextStudyAction ? (
-                  <View style={styles.group}>
-                    <Text style={styles.detail}>{task?.done ? "Study action completed" : "Next study action"}</Text>
-                    <Text style={styles.value}>{task?.title ?? plan.nextStudyAction}</Text>
-                    <View style={styles.actions}>
-                      {!task ? <ActionChip label="Create study task" onPress={async () => {
-                        if (await dispatch({ type: "create-study-task", id: plan.id })) say("Study task saved to Up next.");
-                      }} /> : null}
-                      {task && !task.done && !task.today ? (
-                        <ActionChip label={full ? "Swap onto Today" : "Add to Today"} tone="primary" onPress={() => {
-                          if (full) setSwap(task);
-                          else void dispatch({ type: "bring-task-to-today", id: task.id });
-                        }} />
-                      ) : null}
-                      {task?.today && !task.done ? (
-                        <Link href="/(tabs)/today" asChild>
-                          <Pressable style={styles.linkButton}><Text style={styles.link}>View on Today</Text></Pressable>
-                        </Link>
-                      ) : null}
-                    </View>
-                  </View>
-                ) : null}
-                <View style={styles.group}>
-                  <View style={[styles.row, styles.wrap]}>
-                    <SectionLabel>Session log</SectionLabel>
-                    <ActionChip label="Log session" onPress={() => setEditor({ type: "session", plan })} />
-                  </View>
-                  {!sessions.length ? <Text style={styles.detail}>No sessions logged yet.</Text> : null}
-                  {sessions.map((session) => (
-                    <Pressable key={session.id} style={styles.row} accessibilityRole="button"
-                      accessibilityLabel={`Edit study session on ${session.date} for ${plan.title}`}
-                      onPress={() => setEditor({ type: "session", plan, session })}>
-                      <View style={styles.identity}>
-                        <Text style={styles.value}>{formatCalendarDay(session.date, { month: "short", day: "numeric", year: "numeric" })} · {session.minutes} min</Text>
-                        {session.notes ? <Text style={styles.detail}>{session.notes}</Text> : null}
-                      </View>
-                      <PencilSimple size={15} color={colors.mutedForeground} />
-                    </Pressable>
-                  ))}
+          <FilterChoices label="Learning sections" choices={sections} value={view} onChange={setView} />
+          <PrimaryButton label={"Add " + planLabel(newKind)} onPress={() => setEditor({ type: "plan", kind: newKind })} />
+          {!plans.length ? <Text style={styles.detail}>{emptyMessages[view]}</Text> : null}
+          {view === "reading" ? [...readingLists.values()].map(({ name, items }) => (
+            <View key={name} style={styles.list}>
+              <View style={styles.row}>
+                <View style={styles.identity}>
+                  <SectionLabel>{name}</SectionLabel>
+                  <Text style={styles.detail}>{items.filter(({ status }) => status === "completed").length} of {items.length} finished</Text>
                 </View>
+                <ActionChip label="Add item" accessibilityLabel={"Add item to " + name}
+                  onPress={() => setEditor({ type: "plan", kind: "reading", list: name })} />
               </View>
-            );
-          })}
+              {items.map(renderPlan)}
+            </View>
+          )) : plans.map(renderPlan)}
         </View>
       </CommandPage>
       {editor ? <LearningEditor editor={editor} today={today} dispatch={dispatch} onClose={() => setEditor(null)} /> : null}
@@ -117,6 +189,16 @@ export default function LearningScreen() {
           if (await dispatch({ type: "swap-today-task", outId, inId: swap.id })) setSwap(null);
         }} /> : null}
     </>
+  );
+}
+
+function LearningProgress({ label, value }: { label: string; value: number }) {
+  const percent = Math.min(100, Math.floor(value));
+  return (
+    <View style={styles.track} accessibilityRole="progressbar" accessibilityLabel={label}
+      aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <View style={[styles.bar, { width: `${percent}%` }]} />
+    </View>
   );
 }
 
@@ -129,7 +211,14 @@ function LearningEditor({ editor, today, dispatch, onClose }: {
   const plan = editor.plan;
   const session = editor.type === "session" ? editor.session : undefined;
   const [title, setTitle] = useState(plan?.title ?? "");
-  const [kind, setKind] = useState<StudyPlan["kind"]>(plan?.kind ?? "skill");
+  const [kind, setKind] = useState<StudyPlan["kind"]>(plan?.kind ?? (editor.type === "plan" ? editor.kind : undefined) ?? "skill");
+  const reading = kind === "reading";
+  const languageGoal = kind === "language";
+  const [list, setList] = useState(plan?.reading?.list ?? (editor.type === "plan" ? editor.list : undefined) ?? "Reading list");
+  const [author, setAuthor] = useState(plan?.reading?.author ?? "");
+  const [pagesRead, setPagesRead] = useState(plan?.reading?.pagesRead.toString() ?? "");
+  const [totalPages, setTotalPages] = useState(plan?.reading?.totalPages?.toString() ?? "");
+  const [language, setLanguage] = useState(plan?.language ?? "");
   const [status, setStatus] = useState<StudyPlan["status"]>(plan?.status ?? "planned");
   const [goal, setGoal] = useState(plan?.goal ?? "");
   const [target, setTarget] = useState(plan?.targetMinutes?.toString() ?? "");
@@ -137,10 +226,11 @@ function LearningEditor({ editor, today, dispatch, onClose }: {
   const [date, setDate] = useState(session?.date ?? today);
   const [minutes, setMinutes] = useState(session?.minutes.toString() ?? "");
   const [notes, setNotes] = useState(session?.notes ?? "");
+  const [practice, setPractice] = useState<LanguagePractice | "">(session?.practice ?? "");
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState("");
   const editing = editor.type === "plan" ? Boolean(plan) : Boolean(session);
-  const label = editor.type === "plan" ? "study plan" : "session";
+  const label = editor.type === "plan" ? planLabel(kind) : "session";
 
   async function persist(change: Action) {
     if (await dispatch(change)) onClose();
@@ -150,11 +240,20 @@ function LearningEditor({ editor, today, dispatch, onClose }: {
   async function save() {
     try {
       if (editor.type === "plan") {
-        const targetMinutes = !target.trim() ? null : /^\d+$/.test(target.trim()) ? Number(target) : NaN;
-        const item = readStudyPlan({ title, kind, status, goal, targetMinutes, nextStudyAction: action, sessions: [] }, plan?.id ?? uid("study-plan"));
+        const targetMinutes = target.trim() ? wholeNumber(target) : null;
+        const item = readStudyPlan({
+          title, kind, status, goal, targetMinutes, language, nextStudyAction: action, sessions: [],
+          reading: {
+            list, author,
+            pagesRead: pagesRead.trim() ? wholeNumber(pagesRead) : 0,
+            totalPages: totalPages.trim() ? wholeNumber(totalPages) : null,
+          },
+        }, plan?.id ?? uid("study-plan"));
         await persist({ type: "save-study-plan", plan: item });
       } else {
-        const item = readStudySession({ date: date.trim(), minutes: /^\d+$/.test(minutes.trim()) ? Number(minutes) : NaN, notes }, session?.id ?? uid("session"));
+        const item = readStudySession({
+          date: date.trim(), minutes: wholeNumber(minutes), notes, practice: practice || undefined,
+        }, session?.id ?? uid("session"));
         if (item.date > today) throw new Error("Use today’s date or an earlier date.");
         await persist({ type: "save-study-session", id: editor.plan.id, session: item });
       }
@@ -167,7 +266,7 @@ function LearningEditor({ editor, today, dispatch, onClose }: {
     <FormModal open title="Learning" heading={removing ? "Remove " + label + "?" : (editing ? "Edit " : editor.type === "plan" ? "Add " : "Log ") + label} onClose={onClose}>
       {removing && plan ? (
         <>
-          <Text style={styles.detail}>{session ? "Remove this entry from the session log." : "Remove this study plan and its session log."}</Text>
+          <Text style={styles.detail}>{session ? "Remove this entry from the session log." : `Remove this ${label} and its session log.`}</Text>
           <SheetActions confirmLabel={"Remove " + label} onCancel={() => { setRemoving(false); setError(""); }}
             onConfirm={() => persist(session
               ? { type: "delete-study-session", id: plan.id, sessionId: session.id }
@@ -177,19 +276,41 @@ function LearningEditor({ editor, today, dispatch, onClose }: {
         <>
           {editor.type === "plan" ? (
             <>
-              <Field label="Study plan name" value={title} onChange={setTitle} placeholder="e.g. Learn SQL joins" />
-              <Text style={fieldStyles.label}>Type</Text>
-              <FilterChoices label="Study plan type" choices={studyKinds} value={kind} onChange={setKind} />
+              {languageGoal ? <Field label="Language" value={language} onChange={setLanguage} placeholder="e.g. Spanish" /> : null}
+              <Field label={reading ? "Title" : languageGoal ? "Language goal" : "Study plan name"}
+                value={title} onChange={setTitle}
+                placeholder={reading ? "Book or article title" : languageGoal ? "e.g. Hold a 10-minute conversation" : "e.g. Learn SQL joins"} />
+              {reading ? (
+                <>
+                  <Field label="Reading list name" value={list} onChange={setList} />
+                  <Field label="Author (optional)" value={author} onChange={setAuthor} />
+                  <Field label="Pages read" value={pagesRead} onChange={setPagesRead} placeholder="0" inputMode="numeric" maxLength={16} />
+                  <Field label="Total pages (optional)" value={totalPages} onChange={setTotalPages} inputMode="numeric" maxLength={16} />
+                </>
+              ) : null}
+              {!reading && !languageGoal ? (
+                <>
+                  <Text style={fieldStyles.label}>Type</Text>
+                  <FilterChoices label="Study plan type" choices={studyKinds} value={kind} onChange={setKind} />
+                </>
+              ) : null}
               <Text style={fieldStyles.label}>Status</Text>
-              <FilterChoices label="Study plan status" choices={studyStatuses} value={status} onChange={setStatus} />
-              <Field label="Learning goal" value={goal} onChange={setGoal} />
+              <FilterChoices label="Study plan status" choices={reading ? readingStatuses : studyStatuses} value={status} onChange={setStatus} />
+              <Field label={reading || languageGoal ? "Details (optional)" : "Learning goal"} value={goal} onChange={setGoal} />
               <Field label="Target minutes (optional)" value={target} onChange={setTarget} inputMode="numeric" maxLength={16} />
               <Field label="Next study action" value={action} onChange={setAction} />
             </>
           ) : (
             <>
               <Field label="Session date" value={date} onChange={setDate} placeholder="YYYY-MM-DD" maxLength={10} />
-              <Field label="Minutes studied" value={minutes} onChange={setMinutes} inputMode="numeric" maxLength={4} />
+              <Field label={reading ? "Minutes read" : languageGoal ? "Minutes practiced" : "Minutes studied"}
+                value={minutes} onChange={setMinutes} inputMode="numeric" maxLength={4} />
+              {languageGoal ? (
+                <>
+                  <Text style={fieldStyles.label}>Practice type</Text>
+                  <FilterChoices label="Practice type" choices={practiceChoices} value={practice} onChange={setPractice} />
+                </>
+              ) : null}
               <Field label="Session notes" value={notes} onChange={setNotes} />
             </>
           )}
@@ -204,6 +325,11 @@ function LearningEditor({ editor, today, dispatch, onClose }: {
       {error ? <Text accessibilityRole="alert" style={fieldStyles.hint}>{error}</Text> : null}
     </FormModal>
   );
+}
+
+function wholeNumber(value: string) {
+  const digits = value.trim();
+  return /^\d+$/.test(digits) ? Number(digits) : NaN;
 }
 
 function Field({ label, value, onChange, placeholder, maxLength = 160, inputMode = "text" }: {

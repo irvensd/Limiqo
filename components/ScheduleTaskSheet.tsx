@@ -42,7 +42,8 @@ export default function ScheduleTaskSheet({ day, available, task, onCreate, head
         ? Boolean(scheduledFor && await onCreate(scheduledFor, planning))
         : await dispatch({ type: "schedule-task", id: selected.id, scheduledFor, planning: scheduledFor ? planning : undefined });
       if (saved) {
-        onSave(scheduledFor?.slice(0, 10) ?? day);
+        const allDay = state.personal.items.some(({ taskId }) => taskId === selected.id) ? selected.dueDate : null;
+        onSave(scheduledFor?.slice(0, 10) ?? allDay ?? day);
       }
     } finally {
       saving.current = false;
@@ -90,7 +91,8 @@ export default function ScheduleTaskSheet({ day, available, task, onCreate, head
           <SheetActions confirmLabel={conflicts.length ? "Save despite overlap" : "Save schedule"} onCancel={onClose} onConfirm={save} />
           {task?.scheduledFor ? (
             <Pressable accessibilityRole="button" style={styles.action} onPress={() => changeSchedule(null)}>
-              <Text style={fieldStyles.hint}>Remove from calendar</Text>
+              <Text style={fieldStyles.hint}>{task.dueDate && state.personal.items.some(({ taskId }) => taskId === task.id)
+                ? "Remove time" : "Remove from calendar"}</Text>
             </Pressable>
           ) : null}
         </>

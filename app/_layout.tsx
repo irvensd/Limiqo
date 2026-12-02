@@ -80,6 +80,7 @@ export default function RootLayout() {
                 <Stack.Screen name="fitness" />
                 <Stack.Screen name="nutrition" />
                 <Stack.Screen name="faith" />
+                <Stack.Screen name="personal" />
                 <Stack.Screen name="settings" />
                 <Stack.Screen name="data" />
               </Stack>

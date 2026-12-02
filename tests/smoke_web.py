@@ -1005,6 +1005,100 @@ def check_learning_workspace(browser):
     print("PASS learning plans, session progress, linked study task, Today and reload")
 
 
+def check_reading_and_language(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 17, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        field = page.get_by_label(label, exact=True).filter(visible=True)
+        field.fill(value)
+        expect(field).to_have_value(value)
+
+    page.get_by_placeholder("Your name").fill("Learning tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.goto(BASE + "/learning")
+
+    button("Reading lists").click()
+    button("Add reading item").click()
+    fill("Title", "Field notes")
+    fill("Reading list name", "Weekend reads")
+    fill("Author (optional)", "A. Reader")
+    fill("Total pages (optional)", "120")
+    fill("Pages read", "121")
+    button("Save reading item").click()
+    expect(text(page, "Pages read can’t exceed the total pages.")).to_be_visible()
+    fill("Pages read", "30")
+    button("Reading").click()
+    button("Save reading item").click()
+    expect(text(page, "Weekend reads")).to_be_visible()
+    expect(text(page, "A. Reader · Reading")).to_be_visible()
+    expect(page.get_by_role("progressbar", name="Pages read progress")).to_have_attribute("aria-valuenow", "25")
+
+    button("Log session").click()
+    fill("Minutes read", "15")
+    fill("Session notes", "Finished chapter two.")
+    button("Save session").click()
+    expect(text(page, "15 min logged · 1 session")).to_be_visible()
+    button("Edit reading item Field notes").click()
+    fill("Pages read", "120")
+    button("Finished").click()
+    button("Save reading item").click()
+    expect(text(page, "1 of 1 finished")).to_be_visible()
+    expect(text(page, "Finished chapter two.")).to_be_visible()
+
+    button("Add item to Weekend reads").click()
+    expect(page.get_by_label("Reading list name", exact=True)).to_have_value("Weekend reads")
+    fill("Title", "Trail journal")
+    button("Save reading item").click()
+    expect(text(page, "1 of 2 finished")).to_be_visible()
+
+    button("Add reading item").click()
+    fill("Title", "Join patterns")
+    fill("Reading list name", "Work reading")
+    button("Save reading item").click()
+    expect(text(page, "Work reading")).to_be_visible()
+    expect(text(page, "Join patterns")).to_be_visible()
+
+    button("Language goals").click()
+    button("Add language goal").click()
+    fill("Language", "Spanish")
+    fill("Language goal", "Order lunch comfortably")
+    button("In progress").click()
+    fill("Target minutes (optional)", "60")
+    fill("Next study action", "Practice ordering from a menu")
+    button("Save language goal").click()
+    expect(text(page, "Spanish · In progress")).to_be_visible()
+    for practice, minutes in (("Speaking", "20"), ("Listening", "10")):
+        button("Log session").click()
+        fill("Minutes practiced", minutes)
+        button(practice).click()
+        button("Save session").click()
+    expect(text(page, "30 of 60 min logged · 2 sessions")).to_be_visible()
+    expect(text(page, "Listening 10 min · Speaking 20 min")).to_be_visible()
+    expect(page.get_by_role("progressbar", name="Practice time progress")).to_have_attribute("aria-valuenow", "50")
+    button("Create study task").click()
+    button("Add to Today").click()
+    page.get_by_role("link", name="View on Today").click()
+    expect(text(page, "Practice ordering from a menu")).to_have_count(1)
+
+    page.goto(BASE + "/learning")
+    button("Language goals").click()
+    expect(text(page, "Listening 10 min · Speaking 20 min")).to_be_visible()
+    button("Reading lists").click()
+    expect(text(page, "120 of 120 pages read")).to_be_visible()
+    expect(text(page, "Work reading")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS reading lists, page validation and completion, language practice, Today tasks and reload")
+
+
 def check_business_portfolio(browser):
     context = browser.new_context(viewport={"width": 390, "height": 844})
     requests = guard_network(context)
@@ -1350,6 +1444,89 @@ def check_faith_workspace(browser):
     print("PASS Faith reading progress, prayer activity, study and practice logs, Plan and Calendar")
 
 
+def check_personal_workspace(browser):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, timezone_id="America/Chicago")
+    requests = guard_network(context)
+    page = context.new_page()
+    page.clock.set_fixed_time(datetime(2026, 12, 1, 17, tzinfo=timezone.utc))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def fill(label, value):
+        field = page.get_by_label(label, exact=True).filter(visible=True)
+        field.fill(value)
+        expect(field).to_have_value(value)
+
+    def add_item(kind, name, day=None, person=None):
+        button("Add item").click()
+        button(kind).click()
+        fill("Name", name)
+        if person:
+            fill("Person (optional)", person)
+        if day:
+            button(day).click()
+        button("Save item").click()
+        expect(button("Edit " + name)).to_be_visible()
+
+    page.get_by_placeholder("Your name").fill("Personal tester")
+    button("Begin").click()
+    expect(text(page, "Nothing on Today yet.")).to_be_visible()
+    page.locator('a[href="/life"]').filter(visible=True).click()
+    page.get_by_role("link", name="Personal", exact=True).click()
+    add_item("Appointment", "Dental checkup", "Tomorrow")
+    add_item("Important date", "Moving day", "Tomorrow")
+    add_item("Relationship follow-up", "Call back", person="Alex")
+    add_item("Responsibility", "Renew membership")
+    add_item("Routine", "Kitchen reset", "Tomorrow")
+    expect(text(page, "Relationship follow-up · Alex")).to_be_visible()
+    expect(text(page, "Repeats weekly")).to_be_visible()
+
+    page.get_by_role("link", name="View Moving day in Calendar", exact=True).click()
+    expect(button("All day, Moving day")).to_be_visible()
+    expect(button("All day, Dental checkup")).to_be_visible()
+
+    page.goto(BASE + "/personal")
+    button("Schedule Dental checkup").click()
+    fill("Start time", "2:00 PM")
+    button("Repeat and reminders").click()
+    page.get_by_label("Scheduled task reminder", exact=True).get_by_role("button", name="10 min before", exact=True).click()
+    button("Save schedule").click()
+    expected_time = text(page, "Wed, Dec 2, 2026 · 2:00 PM")
+    expect(expected_time).to_be_visible()
+    page.get_by_role("link", name="View Dental checkup in Calendar", exact=True).click()
+    expect(button("2:00 PM, Dental checkup")).to_be_visible()
+    expect(button("All day, Dental checkup")).to_have_count(0)
+
+    page.goto(BASE + "/today")
+    reminders = text(page, "Reminders").locator("..")
+    expect(text(reminders, "Dental checkup")).to_be_visible()
+    expect(text(reminders, "Scheduled task reminder · Dec 2, 1:50 PM")).to_be_visible()
+
+    page.goto(BASE + "/personal")
+    button("Complete Kitchen reset").click()
+    expect(button("Reopen Kitchen reset")).to_be_visible()
+    expect(button("Complete Kitchen reset")).to_be_visible()
+    expect(text(page, "Wed, Dec 9, 2026 · All day")).to_be_visible()
+
+    button("Notes").click()
+    button("Add note").click()
+    fill("Note title", "Packing list")
+    fill("Note", "Bring labels and tape.")
+    button("Save note").click()
+    expect(text(page, "Bring labels and tape.")).to_be_visible()
+    page.reload()
+    button("Notes").click()
+    button("Edit note Packing list").click()
+    fill("Note", "Bring labels, tape, and boxes.")
+    button("Save note").click()
+    expect(text(page, "Bring labels, tape, and boxes.")).to_be_visible()
+    assert not requests, requests
+    context.close()
+    print("PASS Personal categories, notes, date-only and timed Calendar items, reminders, and recurring routines")
+
+
 def migrate_and_restore(browser):
     context = browser.new_context(viewport={"width": 430, "height": 900})
     requests = guard_network(context)
@@ -1536,11 +1713,13 @@ with sync_playwright() as playwright:
     check_career_workspace(browser)
     check_job_applications(browser)
     check_learning_workspace(browser)
+    check_reading_and_language(browser)
     check_business_portfolio(browser)
     check_milestones(browser)
     check_fitness_workspace(browser)
     check_nutrition_workspace(browser)
     check_faith_workspace(browser)
+    check_personal_workspace(browser)
     migrate_and_restore(browser)
     retry_failed_write(browser)
     preserve_unreadable_storage(browser)
