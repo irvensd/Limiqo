@@ -5,7 +5,7 @@ const { createLedger, formatMoney, monthlyActivity, parseCents, readLedger } = r
 const { FinanceConflict, openEncryptedLedger } = require("../.test-build/finance/vault.js");
 const { financeReminders, nextPayment, paymentDate, recordedPayments, recordPayment } = require("../.test-build/finance/schedules.js");
 const { estimateDebtPayoff, monthlyDebtPayment } = require("../.test-build/finance/debt-payoff.js");
-const { balancesAt, cashForecast, monthlyBudgets, netWorth } = require("../.test-build/finance/positions.js");
+const { balancesAt, cashForecast, cashPositionAt, monthlyBudgets, netWorth } = require("../.test-build/finance/positions.js");
 const { exportTransactions, previewTransactions } = require("../.test-build/finance/csv.js");
 const { readFinanceBackup, writeFinanceBackup } = require("../.test-build/finance/backup.js");
 
@@ -201,6 +201,9 @@ test("account snapshots exclude earlier activity and net worth counts assets and
   assert.equal(worth.assets, 27500n);
   assert.equal(worth.liabilities, 5500n);
   assert.equal(worth.net, 22000n);
+  assert.deepEqual(cashPositionAt(book, "2026-12-01"), { accountIds: new Set(["cash"]), balance: 7500n });
+  assert.equal(monthlyActivity(book, "2026-12", "2026-12-01").expenses, 2500n);
+  assert.equal(monthlyActivity(book, "2026-12").expenses, 3200n);
   assert.equal(balancesAt(book, "2026-12-02").get("cash"), 6800n);
   const old = readLedger({ ...book, version: 3 });
   assert.deepEqual(old.savingsGoals, []);

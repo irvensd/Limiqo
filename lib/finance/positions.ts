@@ -42,12 +42,17 @@ function* expectedActivity(ledger: FinanceLedger, today: string, through: string
   }
 }
 
+export function cashPositionAt(ledger: FinanceLedger, date: string) {
+  const accountIds = new Set(ledger.accounts.filter((account) => account.cashFlow !== false).map(({ id }) => id));
+  const balances = balancesAt(ledger, date);
+  let balance = 0n;
+  for (const id of accountIds) balance += balances.get(id)!;
+  return { accountIds, balance };
+}
+
 export function cashForecast(ledger: FinanceLedger, today: string) {
   const through = shiftCalendarDay(today, 29);
-  const cashIds = new Set(ledger.accounts.filter((account) => account.cashFlow !== false).map(({ id }) => id));
-  const balances = balancesAt(ledger, today);
-  let starting = 0n;
-  for (const id of cashIds) starting += balances.get(id)!;
+  const { accountIds: cashIds, balance: starting } = cashPositionAt(ledger, today);
   const days = new Map<string, { income: bigint; expenses: bigint }>();
   for (const item of expectedActivity(ledger, today, through)) {
     if (!cashIds.has(item.accountId)) continue;

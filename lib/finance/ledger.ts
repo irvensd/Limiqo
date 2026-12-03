@@ -85,8 +85,8 @@ export function formatMoney(cents: bigint | number): string {
   return (value < 0n ? "-$" : "$") + dollars + "." + String(absolute % 100n).padStart(2, "0");
 }
 
-export function monthlyActivity(ledger: FinanceLedger, month: string) {
-  const transactions = ledger.transactions.filter((item) => item.date.slice(0, 7) === month)
+export function monthlyActivity(ledger: FinanceLedger, month: string, through?: string) {
+  const transactions = ledger.transactions.filter((item) => item.date.slice(0, 7) === month && (!through || item.date <= through))
     .sort((a, b) => b.date.localeCompare(a.date));
   let income = 0n;
   let expenses = 0n;

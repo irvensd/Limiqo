@@ -1,10 +1,8 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ComponentRef } from "react";
 import { Redirect, useFocusEffect } from "expo-router";
-import { CaretLeft, CaretRight, PencilSimple } from "phosphor-react-native";
+import { ArrowLeft, CaretLeft, CaretRight, PencilSimple } from "phosphor-react-native";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import ActionChip from "@/components/ActionChip";
-import FilterChoices from "@/components/FilterChoices";
 import PrimaryButton from "@/components/PrimaryButton";
 import ScreenHead from "@/components/ScreenHead";
 import { SectionLabel, Title } from "@/components/Type";
@@ -12,6 +10,7 @@ import { fieldStyles } from "@/components/fields";
 import LedgerListSheet, { type LedgerListEditor } from "@/components/finance/LedgerListSheet";
 import DebtPayoff from "@/components/finance/DebtPayoff";
 import FinanceData from "@/components/finance/FinanceData";
+import FinanceOverview from "@/components/finance/FinanceOverview";
 import FinanceReminders from "@/components/finance/FinanceReminders";
 import FinanceSchedules from "@/components/finance/FinanceSchedules";
 import FinanceScheduleSheet, { type FinanceScheduleEditor } from "@/components/finance/FinanceScheduleSheet";
@@ -29,13 +28,15 @@ import { formatCalendarDay } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
-const sections = [
-  { value: "transactions", title: "Transactions" }, { value: "forecast", title: "Forecast & budgets" },
-  { value: "schedules", title: "Paychecks & bills" }, { value: "savings", title: "Savings & net worth" },
-  { value: "debts", title: "Debt payoff" },
-  { value: "accounts", title: "Accounts" }, { value: "categories", title: "Categories" },
-  { value: "data", title: "Import & backup" },
+const tools = [
+  { value: "accounts", title: "Accounts", detail: "Balances and cash accounts" },
+  { value: "forecast", title: "Forecast & budgets", detail: "Projected balances and spending limits" },
+  { value: "savings", title: "Savings & net worth", detail: "Savings goals, assets, and liabilities" },
+  { value: "debts", title: "Debt payoff", detail: "Balances, minimum payments, and payoff plans" },
+  { value: "categories", title: "Categories", detail: "Organize income and spending" },
+  { value: "data", title: "Import & backup", detail: "CSV and encrypted recovery" },
 ] as const;
+type Section = "overview" | "tools" | "transactions" | "schedules" | (typeof tools)[number]["value"];
 type Session = { vault: FinanceVault; snapshot: FinanceSnapshot };
 type Mode = "checking" | "setup" | "locked" | "error";
 
@@ -54,17 +55,19 @@ function FinanceWorkspace({ today }: { today: string }) {
   const [confirmation, setConfirmation] = useState("");
   const [unlockError, setUnlockError] = useState("");
   const [unlocking, setUnlocking] = useState(false);
-  const [section, setSection] = useState<(typeof sections)[number]["value"]>("transactions");
+  const [section, setSection] = useState<Section>("overview");
   const [month, setMonth] = useState(today.slice(0, 7));
   const [transaction, setTransaction] = useState<Transaction | "new" | null>(null);
   const [editor, setEditor] = useState<LedgerListEditor | null>(null);
   const [scheduleEditor, setScheduleEditor] = useState<FinanceScheduleEditor | null>(null);
   const generation = useRef(0);
   const saving = useRef(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
 
   useFocusEffect(useCallback(() => {
     let active = true;
     setMode("checking");
+    setSection("overview");
     setUnlockError("");
     if (financeRequiresPassphrase) {
       void hasFinanceVault().then((exists) => {
@@ -129,6 +132,12 @@ function FinanceWorkspace({ today }: { today: string }) {
     }
   }
 
+  function openSection(next: Section) {
+    if (next === "transactions") setMonth(today.slice(0, 7));
+    setSection(next);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+
   function moveMonth(direction: number) {
     const date = new Date(month + "-01T00:00:00Z");
     date.setUTCMonth(date.getUTCMonth() + direction);
@@ -162,17 +171,23 @@ function FinanceWorkspace({ today }: { today: string }) {
   }
 
   const ledger = session?.snapshot.ledger;
-  const activity = ledger ? monthlyActivity(ledger, month) : null;
+  const activity = ledger && section === "transactions" ? monthlyActivity(ledger, month) : null;
   const accountBalances = ledger && section === "accounts" ? balancesAt(ledger, today) : null;
   const accountNames = new Map(ledger?.accounts.map(({ id, name }) => [id, name]));
   const categoryNames = new Map(ledger?.categories.map(({ id, name }) => [id, name]));
 
+  const selectedTool = tools.find(({ value }) => value === section);
+  const sectionTitle = selectedTool?.title ?? (section === "tools" ? "Finance tools"
+    : section === "transactions" ? "Transactions" : "Paychecks & bills");
+  const parentSection = selectedTool ? "tools" : "overview";
+  const parentTitle = selectedTool ? "Finance tools" : "Finance overview";
+
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ScreenHead kicker="Life" parent="/(tabs)/life" />
         <Title>Finance</Title>
-        {!ledger || !activity ? (
+        {!ledger ? (
           <View style={styles.panel}>
             {mode === "checking" ? <Text style={styles.detail}>Opening Finance…</Text> : null}
             {mode === "error" ? (
@@ -216,10 +231,40 @@ function FinanceWorkspace({ today }: { today: string }) {
                 setEditor(null);
                 setScheduleEditor(null);
                 setMode("locked");
+                openSection("overview");
               }}><Text style={styles.link}>Lock Finance</Text></Pressable>
             ) : null}
-            <FilterChoices label="Finance sections" choices={sections} value={section} onChange={setSection} />
-            {section === "transactions" ? (
+            {section === "overview" ? (
+              <FinanceOverview ledger={ledger} today={today}
+                onAddAccount={() => setEditor({ type: "account" })}
+                onAddTransaction={() => setTransaction("new")}
+                onTransactions={() => openSection("transactions")}
+                onBills={() => openSection("schedules")}
+                onTools={() => openSection("tools")} />
+            ) : (
+              <View style={styles.sectionNav}>
+                <Pressable accessibilityRole="button" accessibilityLabel={"Back to " + parentTitle}
+                  style={styles.back} onPress={() => openSection(parentSection)}>
+                  <ArrowLeft size={16} color={colors.primary} />
+                  <Text style={styles.link}>{parentTitle}</Text>
+                </Pressable>
+                <Text accessibilityRole="header" style={styles.sectionTitle}>{sectionTitle}</Text>
+              </View>
+            )}
+            {section === "tools" ? (
+              <View style={styles.tools}>
+                {tools.map(({ value, title, detail }) => (
+                  <Pressable key={value} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={detail}
+                    style={({ pressed }) => [styles.row, pressed && styles.pressed]} onPress={() => openSection(value)}>
+                    <View style={styles.rowMain}>
+                      <Text style={styles.heading}>{title}</Text>
+                      <Text style={styles.detail}>{detail}</Text>
+                    </View>
+                    <CaretRight size={16} color={colors.mutedForeground} />
+                  </Pressable>
+                ))}
+              </View>
+            ) : activity ? (
               <>
                 <View style={styles.panel}>
                   <View style={styles.monthBar}>
@@ -245,7 +290,6 @@ function FinanceWorkspace({ today }: { today: string }) {
                   </View>
                 </View>
                 <View style={styles.sectionHead}>
-                  <SectionLabel>Transactions</SectionLabel>
                   <PrimaryButton label="Add transaction" onPress={() => setTransaction("new")} />
                 </View>
                 {activity.transactions.length ? activity.transactions.map((item) => (
@@ -264,7 +308,7 @@ function FinanceWorkspace({ today }: { today: string }) {
             ) : section === "debts" ? (
               <DebtPayoff ledger={ledger} today={today} onChange={save} />
             ) : section === "savings" ? (
-              <Savings ledger={ledger} today={today} onChange={save} onAccounts={() => setSection("accounts")} />
+              <Savings ledger={ledger} today={today} onChange={save} onAccounts={() => openSection("accounts")} />
             ) : section === "forecast" ? (
               <Forecast ledger={ledger} today={today} onChange={save} />
             ) : section === "data" ? (
@@ -275,10 +319,9 @@ function FinanceWorkspace({ today }: { today: string }) {
                   await save((book) => recordPayment(book, schedule.id, dueDate, today, uid("tx")));
                   say(schedule.kind === "income" ? "Paycheck recorded in Transactions." : "Payment recorded in Transactions.");
                 }} />
-            ) : (
+            ) : section === "accounts" || section === "categories" ? (
               <>
                 <View style={styles.sectionHead}>
-                  <SectionLabel>{section === "accounts" ? "Accounts" : "Categories"}</SectionLabel>
                   <PrimaryButton label={section === "accounts" ? "Add account" : "Add category"} onPress={() =>
                     setEditor(section === "accounts" ? { type: "account" } : { type: "category" })} />
                 </View>
@@ -308,13 +351,13 @@ function FinanceWorkspace({ today }: { today: string }) {
                   </Pressable>
                 ))}
               </>
-            )}
+            ) : null}
           </>
         )}
       </ScrollView>
       {ledger && transaction ? (
         <TransactionSheet ledger={ledger} transaction={transaction === "new" ? undefined : transaction}
-          defaultDate={today.startsWith(month) ? today : month + "-01"} onClose={() => setTransaction(null)}
+          defaultDate={section === "transactions" && !today.startsWith(month) ? month + "-01" : today} onClose={() => setTransaction(null)}
           onSave={async (item) => {
             await save((book) => ({
               ...book,
@@ -349,6 +392,11 @@ const styles = StyleSheet.create({
   sectionHead: { marginTop: 24, marginBottom: 12, flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
   row: { minHeight: 48, gap: 12, paddingVertical: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   rowMain: { flex: 1, gap: 4 },
+  sectionNav: { gap: 2 },
+  sectionTitle: { color: colors.foreground, fontFamily: fonts.semibold, fontSize: 24 },
+  back: { alignSelf: "flex-start", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 },
+  tools: { marginTop: 14, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  pressed: { opacity: 0.76 },
   lock: { alignSelf: "flex-end", minHeight: 44, justifyContent: "center" },
   link: { color: colors.primary, fontSize: 13, fontFamily: fonts.medium },
 });
