@@ -7,21 +7,6 @@ import { colors, fonts } from "@/constants/theme";
 import StorageNotice from "@/components/StorageNotice";
 import { useStore } from "@/lib/store";
 
-const lines = [
-  {
-    title: "Today is three",
-    body: "Keep up to three unfinished steps on Today.",
-  },
-  {
-    title: "Goals do not repeat",
-    body: "No deadlines. You add a step when you want to work one.",
-  },
-  {
-    title: "Ideas wait",
-    body: "Give new ideas fourteen days before you decide what to do with them.",
-  },
-];
-
 export default function WelcomeScreen() {
   const router = useRouter();
   const { state, dispatch, ready } = useStore();
@@ -52,18 +37,11 @@ export default function WelcomeScreen() {
           <Wordmark width={156} />
 
           <View style={styles.body}>
-            <Text style={styles.headline}>Save tasks and ideas.</Text>
+            <Text accessibilityRole="header" style={styles.headline}>Save tasks and ideas.</Text>
             <Text style={styles.lede}>Choose up to three priorities for Today.</Text>
-            <View style={styles.rules}>
-              {lines.map((item) => (
-                <View key={item.title} style={styles.rule}>
-                  <Text style={styles.ruleTitle}>{item.title}</Text>
-                  <Text style={styles.ruleBody}>{item.body}</Text>
-                </View>
-              ))}
-            </View>
             <Text style={styles.nameLabel}>What should we call you?</Text>
             <TextInput
+              accessibilityLabel="Your name"
               value={name}
               onChangeText={setName}
               placeholder="Your name"
@@ -73,21 +51,21 @@ export default function WelcomeScreen() {
               returnKeyType="done"
               onSubmitEditing={enter}
             />
-          </View>
 
-          <StorageNotice />
-          <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={!name.trim()}
-              onPress={enter}
-              style={[styles.cta, !name.trim() && styles.ctaOff]}
-            >
-              <Text style={styles.ctaText}>Begin</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={() => router.push("/data")}>
-              <Text style={styles.restore}>Bring over existing lists</Text>
-            </Pressable>
+            <StorageNotice />
+            <View style={styles.actions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={!name.trim()}
+                onPress={enter}
+                style={[styles.cta, !name.trim() && styles.ctaOff]}
+              >
+                <Text style={styles.ctaText}>Begin</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" style={styles.restoreTarget} onPress={() => router.push("/data")}>
+                <Text style={styles.restore}>Bring over existing lists</Text>
+              </Pressable>
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -100,13 +78,17 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   page: {
     flexGrow: 1,
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: 520,
     paddingHorizontal: 28,
     paddingTop: 12,
     paddingBottom: 24,
   },
   body: {
-    flex: 1,
+    flexGrow: 1,
     justifyContent: "center",
+    paddingVertical: 24,
   },
   headline: {
     color: colors.foreground,
@@ -121,9 +103,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     fontFamily: fonts.regular,
-    marginBottom: 36,
+    marginBottom: 28,
   },
-  rules: { gap: 22, marginBottom: 28 },
   nameLabel: {
     color: colors.mutedForeground,
     fontSize: 13,
@@ -131,6 +112,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   nameInput: {
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.input,
@@ -141,22 +123,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: fonts.regular,
   },
-  rule: { gap: 6 },
-  ruleTitle: {
-    color: colors.foreground,
-    fontSize: 17,
-    fontFamily: fonts.medium,
-  },
-  ruleBody: {
-    color: colors.mutedForeground,
-    fontSize: 14,
-    lineHeight: 21,
-    fontFamily: fonts.regular,
-  },
-  actions: { flexDirection: "row", flexWrap: "wrap", gap: 18, alignItems: "center" },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 12, alignItems: "center", marginTop: 12 },
+  restoreTarget: { minHeight: 44, maxWidth: "100%", justifyContent: "center" },
   restore: { color: colors.primary, fontFamily: fonts.medium, fontSize: 14 },
   cta: {
     alignSelf: "flex-start",
+    minHeight: 44,
+    justifyContent: "center",
     backgroundColor: colors.primary,
     borderRadius: 10,
     paddingHorizontal: 20,

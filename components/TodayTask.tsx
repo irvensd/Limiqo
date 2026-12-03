@@ -81,9 +81,9 @@ export default function TodayTask({
         }}
         onPress={onToggle}
         style={styles.target}
-        accessibilityRole="button"
-        accessibilityLabel={task.done ? "Mark incomplete" : "Complete task"}
-        accessibilityHint={task.title}
+        accessibilityRole="checkbox"
+        aria-checked={task.done}
+        accessibilityLabel={`${task.done ? "Reopen" : "Complete"} ${task.title}`}
       >
         <Animated.View style={[styles.check, circleStyle]}>
           <Animated.View style={checkStyle}>
@@ -104,6 +104,7 @@ export default function TodayTask({
           <Pressable
             onPress={onOpenFrom}
             style={styles.from}
+            accessibilityRole="button"
             accessibilityLabel={`From ${fromTitle}`}
           >
             <Target size={12} color={colors.mutedForeground} />
@@ -112,7 +113,7 @@ export default function TodayTask({
         ) : null}
       </View>
       <Pressable onPress={onOpenSlot} style={styles.target} accessibilityRole="button"
-        accessibilityLabel="Edit today’s slot" accessibilityHint={task.title}>
+        accessibilityLabel={`Edit ${task.title} on Today`}>
         <PencilSimple size={17} color={colors.mutedForeground} />
       </Pressable>
     </View>
@@ -144,10 +145,10 @@ const styles = StyleSheet.create({
   },
   areaWrap: { marginTop: 8, flexDirection: "row", alignItems: "center", flexWrap: "wrap" },
   from: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    marginTop: 8,
   },
   fromText: {
     flexShrink: 1,

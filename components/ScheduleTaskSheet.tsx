@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import AreaDot from "@/components/AreaDot";
 import FormModal from "@/components/FormModal";
@@ -30,6 +30,8 @@ export default function ScheduleTaskSheet({ day, available, task, onCreate, head
   const [submitted, setSubmitted] = useState(false);
   const [planning, setPlanning] = useState<TaskPlanning>(task?.automation ?? emptyPlanning);
   const saving = useRef(false);
+  const dateInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const timeInput = useRef<ComponentRef<typeof TextInput>>(null);
   const dateKey = date.trim();
   const validDate = isDateKey(dateKey);
   const clockTime = parseScheduleTime(time);
@@ -54,7 +56,13 @@ export default function ScheduleTaskSheet({ day, available, task, onCreate, head
 
   async function save() {
     setSubmitted(true);
-    if (scheduledValue) await changeSchedule(scheduledValue);
+    if (scheduledValue) {
+      await changeSchedule(scheduledValue);
+    } else if (!validDate) {
+      dateInput.current?.focus();
+    } else {
+      timeInput.current?.focus();
+    }
   }
 
   return (
@@ -71,14 +79,16 @@ export default function ScheduleTaskSheet({ day, available, task, onCreate, head
             </Pressable>
           ) : null}
           <Text style={fieldStyles.label}>Scheduled date</Text>
-          <TextInput accessibilityLabel="Scheduled date" value={date} onChangeText={setDate}
+          <TextInput ref={dateInput} accessibilityLabel="Scheduled date" aria-invalid={submitted && !validDate}
+            value={date} onChangeText={setDate}
             placeholder="YYYY-MM-DD" placeholderTextColor={colors.mutedForeground}
             autoCapitalize="none" autoCorrect={false} style={fieldStyles.input} />
           {submitted && !validDate ? (
             <Text accessibilityRole="alert" style={fieldStyles.hint}>Enter a valid date in YYYY-MM-DD format.</Text>
           ) : null}
           <Text style={fieldStyles.label}>Start time</Text>
-          <TextInput accessibilityLabel="Start time" value={time} onChangeText={setTime}
+          <TextInput ref={timeInput} accessibilityLabel="Start time" aria-invalid={submitted && !clockTime}
+            value={time} onChangeText={setTime}
             placeholder="e.g. 2:00 PM" placeholderTextColor={colors.mutedForeground}
             autoCapitalize="none" autoCorrect={false} returnKeyType="done" onSubmitEditing={conflicts.length ? undefined : save}
             style={fieldStyles.input} />

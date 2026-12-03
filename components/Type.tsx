@@ -6,7 +6,7 @@ export function Kicker({ children, style }: { children: string; style?: StylePro
 }
 
 export function Title({ children }: { children: string }) {
-  return <Text style={styles.title}>{children}</Text>;
+  return <Text accessibilityRole="header" style={styles.title}>{children}</Text>;
 }
 
 export function Subtitle({ children }: { children: string }) {

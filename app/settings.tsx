@@ -59,6 +59,7 @@ export default function SettingsScreen() {
         <View style={styles.row}>
           <TextInput
             ref={nameRef}
+            accessibilityLabel="Your name"
             value={name}
             onChangeText={(value) => {
               setName(value);
@@ -136,6 +137,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 12,
+    fontSize: 16,
     fontFamily: fonts.regular,
   },
   save: {

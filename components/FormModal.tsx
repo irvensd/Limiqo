@@ -78,16 +78,16 @@ export default function FormModal({
       onRequestClose={onClose}
       onShow={onShow}
       statusBarTranslucent
+      accessibilityLabel={heading}
     >
       <View style={[styles.overlay, { paddingTop: Math.max(insets.top, 12) + 8, paddingBottom: dock }]}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
-        <View style={[styles.sheet, { paddingBottom: rest }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} aria-hidden />
+        <View accessibilityViewIsModal style={[styles.sheet, { paddingBottom: rest }]}>
           <ScrollView
             style={styles.body}
             contentContainerStyle={styles.bodyContent}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
-            showsVerticalScrollIndicator={false}
             bounces={false}
           >
             <Text style={styles.kicker}>{title}</Text>

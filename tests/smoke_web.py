@@ -78,7 +78,7 @@ def create_account_free_plan(browser):
     assert page.get_by_role("button", name="Smoke step 4", exact=True).count() == 0
     page.get_by_role("button", name="Back", exact=True).filter(visible=True).click()
     page.locator('a[href="/today"]').filter(visible=True).click()
-    complete = page.get_by_role("button", name="Complete task", exact=True)
+    complete = page.get_by_role("checkbox", name=re.compile(r"^Complete Smoke step \d$"))
     expect(complete).to_have_count(3)
     complete.first.click()
     expect(text(page, "1 of 3 complete")).to_be_visible()
@@ -233,7 +233,7 @@ def set_task_timing(browser):
     page.reload()
     expect(summary).to_be_visible()
 
-    page.get_by_label("Edit today’s slot", exact=True).click()
+    page.get_by_role("button", name="Edit Send proposal on Today", exact=True).click()
     expect(date_field).to_have_value("2030-01-07")
     expect(estimate).to_have_value("30")
     button("No date").click()
@@ -244,7 +244,7 @@ def set_task_timing(browser):
 
     page.locator('a[href="/plan"]').filter(visible=True).click()
     button("On Today").click()
-    plan_task = page.get_by_role("checkbox", name="Complete Send proposal", exact=True).locator("..")
+    plan_task = button("Edit Send proposal").locator("..")
     expect(text(plan_task, "45 min")).to_be_visible()
     button("Edit Send proposal").click()
     expect(date_field).to_have_value("")
@@ -469,7 +469,7 @@ def check_phase3_planning(browser):
     scheduled = text(page, "Scheduled today").locator("..")
     brief = text(scheduled, "Review brief").locator("xpath=../..")
     brief.get_by_role("button", name="Add to Today", exact=True).click()
-    button("Complete task").click()
+    page.get_by_role("checkbox", name="Complete Review brief", exact=True).click()
     expect(text(page, "1 of 1 complete")).to_be_visible()
     saved = page.evaluate(f"JSON.parse(localStorage.getItem('{PLANNER_KEY}')).state.tasks")
     next_tasks = [task for task in saved if task["title"] == "Review brief" and not task["done"]]
@@ -1066,7 +1066,7 @@ def check_learning_workspace(browser):
     button("Add to Today").click()
     page.get_by_role("link", name="View on Today").click()
     expect(text(page, "Practice a left join")).to_have_count(1)
-    button("Complete task").click()
+    page.get_by_role("checkbox", name="Complete Practice a left join", exact=True).click()
 
     page.goto(BASE + "/learning")
     expect(text(page, "Study action completed")).to_be_visible()
@@ -1878,6 +1878,10 @@ def migrate_and_restore(browser):
     context = browser.new_context(viewport={"width": 430, "height": 900})
     requests = guard_network(context)
     page = context.new_page()
+
+    def expect_profile(name):
+        page.get_by_role("button", name="Settings", exact=True).click()
+        expect(page.get_by_role("textbox", name="Your name", exact=True)).to_have_value(name)
     legacy = {
         "user": {"name": "Legacy profile", "quarantineDays": 21, "onboarded": True, "dayKey": str(date.today())},
         "areas": ["Custom area"],
@@ -1906,7 +1910,7 @@ def migrate_and_restore(browser):
     assert page.evaluate(f"localStorage.getItem('{PLANNER_KEY}')") is None
     page.get_by_role("button", name="Import lists", exact=True).click()
     expect(text(page, "Nothing on Today yet.")).to_be_visible()
-    expect(page.get_by_text("Legacy profile.", exact=False)).to_be_visible()
+    expect_profile("Legacy profile")
     page.goto(BASE + "/data")
     expect(text(page, "Imported")).to_be_visible()
     assert page.evaluate("localStorage.getItem('limiqo.v2.fixture')") == legacy_json
@@ -1919,6 +1923,7 @@ def migrate_and_restore(browser):
     saved = exported["state"]
     assert saved["projects"][0]["progress"] == 100
     assert saved["tasks"][0]["completedAt"] is None
+    assert saved["user"]["name"] == "Legacy profile"
     assert saved["user"]["quarantineDays"] == 21
     assert saved["review"]["archivedOne"] is True
 
@@ -1933,14 +1938,103 @@ def migrate_and_restore(browser):
     page.get_by_role("button", name="Preview backup").click()
     page.get_by_role("button", name="Replace planner", exact=True).click()
     expect(text(page, "Planner restored.")).to_be_visible()
+    page.goto(BASE + "/today")
+    expect_profile("Restored profile")
+    page.goto(BASE + "/data")
     page.get_by_role("button", name="Restore the planner from before the last import").click()
     page.get_by_role("button", name="Replace planner", exact=True).click()
     expect(text(page, "Planner restored.")).to_be_visible()
     page.goto(BASE + "/today")
-    expect(page.get_by_text("Legacy profile.", exact=False)).to_be_visible()
+    expect_profile("Legacy profile")
     assert not requests, requests
     context.close()
     print("PASS legacy import, durable receipt, JSON export, malformed restore and recovery copy")
+
+
+def use_compact_phone(browser):
+    context = browser.new_context(viewport={"width": 320, "height": 568}, has_touch=True, is_mobile=True)
+    requests = guard_network(context)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(BASE)
+
+    def button(label):
+        return page.get_by_role("button", name=label, exact=True).filter(visible=True)
+
+    def expect_tap_target(control):
+        expect(control).to_be_in_viewport(ratio=1)
+        bounds = control.bounding_box()
+        assert bounds and bounds["width"] >= 44 and bounds["height"] >= 44, bounds
+
+    name = page.get_by_role("textbox", name="Your name", exact=True)
+    expect(page.get_by_role("heading", name="Save tasks and ideas.")).to_be_visible()
+    expect_tap_target(name)
+    expect_tap_target(button("Begin"))
+    expect_tap_target(button("Bring over existing lists"))
+    name.fill("Tester")
+    button("Begin").tap()
+    button("Add your first task").tap()
+    capture = page.get_by_role("dialog", name="Quick capture", exact=True)
+    title = capture.get_by_role("textbox", name="Task title", exact=True)
+    expect(title).to_be_focused()
+    page.set_viewport_size({"width": 320, "height": 375})
+    title.fill("Send proposal")
+    capture.get_by_role("button", name="Save task", exact=True).tap()
+    capture.get_by_role("button", name="Add to Today", exact=True).tap()
+    expect(capture).to_be_hidden()
+
+    page.set_viewport_size({"width": 320, "height": 568})
+    complete = page.get_by_role("checkbox", name="Complete Send proposal", exact=True)
+    complete.scroll_into_view_if_needed()
+    expect_tap_target(complete)
+    expect_tap_target(button("Edit Send proposal on Today"))
+    complete.tap()
+    reopen = page.get_by_role("checkbox", name="Reopen Send proposal", exact=True)
+    expect(reopen).to_be_checked()
+    reopen.tap()
+    expect(complete).not_to_be_checked()
+
+    page.locator('a[href="/plan"]').filter(visible=True).tap()
+    page.get_by_role("link", name="Calendar", exact=True).tap()
+    button("Set time for Send proposal").tap()
+    schedule = page.get_by_role("dialog", name="Set task time", exact=True)
+    day = schedule.get_by_role("textbox", name="Scheduled date", exact=True)
+    time = schedule.get_by_role("textbox", name="Start time", exact=True)
+    valid_day = day.input_value()
+    day.fill("tomorrow")
+    time.fill("25:99")
+    schedule.get_by_role("button", name="Repeat and reminders", exact=True).tap()
+    page.set_viewport_size({"width": 320, "height": 375})
+    schedule.evaluate("""dialog => {
+        const text = [...dialog.querySelectorAll('[dir="auto"], input')].map(element => {
+            const style = getComputedStyle(element);
+            return [element, style.fontSize, style.lineHeight];
+        });
+        for (const [element, size, line] of text) {
+            element.style.fontSize = 1.55 * parseFloat(size) + 'px';
+            if (line.endsWith('px')) element.style.lineHeight = 1.55 * parseFloat(line) + 'px';
+        }
+    }""")
+    save = schedule.get_by_role("button", name="Save schedule", exact=True)
+    save.tap()
+    expect(day).to_be_focused()
+    expect(day).to_be_in_viewport()
+    expect(text(schedule, "Enter a valid date in YYYY-MM-DD format.")).to_be_in_viewport()
+    expect(day).to_have_attribute("aria-invalid", "true")
+    day.fill(valid_day)
+    save.tap()
+    expect(time).to_be_focused()
+    expect(time).to_be_in_viewport()
+    expect(text(schedule, "Enter a time like 2:00 PM or 14:00.")).to_be_in_viewport()
+    expect(time).to_have_attribute("aria-invalid", "true")
+    time.fill("2:00 PM")
+    save.tap()
+    expect(schedule).to_be_hidden()
+    expect(button("2:00 PM, Send proposal")).to_be_visible()
+    assert not requests and not errors, (requests, errors)
+    context.close()
+    print("PASS compact touch onboarding, named Today controls, short Capture, and Calendar error focus at 155% text")
 
 
 def first_task_and_idea_guidance(browser):
@@ -2064,6 +2158,7 @@ with sync_playwright() as playwright:
     create_account_free_plan(browser)
     use_command_center(browser)
     first_task_and_idea_guidance(browser)
+    use_compact_phone(browser)
     set_task_timing(browser)
     schedule_a_task(browser)
     surface_scheduled_priorities(browser)

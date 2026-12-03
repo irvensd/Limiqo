@@ -101,7 +101,7 @@ def smoke(browser):
     expect(page.get_by_text("2 projects · 0 goals · 1 steps · 0 ideas", exact=True)).to_be_visible()
     page.get_by_role("button", name="Import lists", exact=True).click()
     expect(page.get_by_text("Old cloud step", exact=True)).to_be_visible()
-    expect(page.get_by_role("button", name="Complete task", exact=True)).to_have_count(0)
+    expect(page.get_by_text("Nothing on Today yet.", exact=True)).to_be_visible()
     expected = {("GET", "/rest/v1/projects", offset) for offset in ("0", "1")}
     seen = {(method, path, query.get("offset", ["0"])[0]) for method, path, query in requests}
     assert expected <= seen
