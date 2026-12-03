@@ -3,7 +3,6 @@ import { CaretLeft, CaretRight, Check } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
 import PrimaryButton from "@/components/PrimaryButton";
-import { SectionLabel } from "@/components/Type";
 import WeeklyReview from "@/components/WeeklyReview";
 import { fieldStyles } from "@/components/fields";
 import { colors, fonts } from "@/constants/theme";
@@ -87,8 +86,8 @@ function ReviewEditor({ kind, start, onViewSaved }: {
 
   return (
     <>
-      <ReviewActivityCard title="What got done" entries={draft.completed} empty="No tasks were completed in this period." />
-      <ReviewActivityCard title="What slipped" entries={draft.slipped} empty="No missed commitments or unfinished priorities recorded." />
+      <ReviewActivityPanel completed={draft.completed} slipped={draft.slipped}
+        emptyCompleted="No tasks were completed in this period." emptySlipped="No missed commitments or unfinished priorities recorded." />
       <ReviewCard title="Carry forward">
         {draft.carry.length ? (
           <>
@@ -110,7 +109,7 @@ function ReviewEditor({ kind, start, onViewSaved }: {
       </ReviewCard>
       <ReviewCard title="Reflection">
         <TextInput accessibilityLabel="Review notes" placeholder="Add a note (optional)" placeholderTextColor={colors.mutedForeground}
-          multiline maxLength={reviewNoteLimit} value={note} onChangeText={setNote} style={[fieldStyles.input, fieldStyles.multiline]} />
+          multiline maxLength={reviewNoteLimit} value={note} onChangeText={setNote} style={[fieldStyles.input, fieldStyles.multiline, styles.note]} />
         <View style={styles.actions}>
           <PrimaryButton label={draft.saved ? "Update review" : "Save " + kind + " review"} showPlus={false} disabled={busy} onPress={save} />
           {savedKey ? <ActionChip label="View saved review" onPress={() => onViewSaved(savedKey)} /> : null}
@@ -159,8 +158,8 @@ function SavedReviewDetail({ review, onBack }: { review: SavedReview; onBack: ()
       </View>
       <Text accessibilityRole="header" style={styles.periodLabel}>{periodLabel(review.kind, review.start)}</Text>
       <Text style={styles.detail}>{title} · Saved {new Date(review.savedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</Text>
-      <ReviewActivityCard title="What got done" entries={review.completed} empty="No completed tasks recorded." />
-      <ReviewActivityCard title="What slipped" entries={review.slipped} empty="No slipped tasks recorded." />
+      <ReviewActivityPanel completed={review.completed} slipped={review.slipped}
+        emptyCompleted="No completed tasks recorded." emptySlipped="No slipped tasks recorded." />
       <ReviewCard title="Carried forward">
         {review.carryForward.length ? review.carryForward.map((task) => <TaskSummary key={task.taskId} task={task} />)
           : <Text style={styles.detail}>No tasks selected.</Text>}
@@ -170,10 +169,29 @@ function SavedReviewDetail({ review, onBack }: { review: SavedReview; onBack: ()
   );
 }
 
-function ReviewActivityCard({ title, entries, empty }: { title: string; entries: ReviewActivity[]; empty: string }) {
+function ReviewActivityPanel({ completed, slipped, emptyCompleted, emptySlipped }: {
+  completed: ReviewActivity[];
+  slipped: ReviewActivity[];
+  emptyCompleted: string;
+  emptySlipped: string;
+}) {
+  return (
+    <View style={[styles.card, styles.activity]}>
+      <ActivityGroup title="What got done" entries={completed} empty={emptyCompleted} />
+      <View style={styles.divider} />
+      <ActivityGroup title="What slipped" entries={slipped} empty={emptySlipped} />
+    </View>
+  );
+}
+
+function ActivityGroup({ title, entries, empty }: { title: string; entries: ReviewActivity[]; empty: string }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <ReviewCard title={title} count={entries.length}>
+    <View style={styles.group}>
+      <View style={styles.header}>
+        <Text accessibilityRole="header" style={styles.cardTitle}>{title}</Text>
+        <Text style={styles.count}>{entries.length}</Text>
+      </View>
       {entries.length ? (expanded ? entries : entries.slice(0, 5)).map((entry) =>
         <TaskSummary key={entry.taskId} task={entry} suffix={dateLabel(entry.day)} />) : <Text style={styles.detail}>{empty}</Text>}
       {entries.length > 5 ? (
@@ -181,17 +199,14 @@ function ReviewActivityCard({ title, entries, empty }: { title: string; entries:
           <ActionChip label={expanded ? "Show fewer" : "Show all " + entries.length} onPress={() => setExpanded(!expanded)} />
         </View>
       ) : null}
-    </ReviewCard>
+    </View>
   );
 }
 
-function ReviewCard({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+function ReviewCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={styles.card}>
-      <View style={styles.header}>
-        <SectionLabel>{title}</SectionLabel>
-        {count === undefined ? null : <Text style={styles.detail}>{count}</Text>}
-      </View>
+      <Text accessibilityRole="header" style={styles.cardTitle}>{title}</Text>
       {children}
     </View>
   );
@@ -208,12 +223,18 @@ function TaskSummary({ task, suffix }: { task: ReviewTask; suffix?: string }) {
 
 const styles = StyleSheet.create({
   stack: { marginTop: 16, gap: 12 },
-  period: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  navigation: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" },
+  period: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, padding: 4, borderRadius: 27, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.sidebar },
+  navigation: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" },
   disabled: { opacity: 0.38 },
   periodLabel: { flexShrink: 1, color: colors.foreground, fontFamily: fonts.semibold, fontSize: 17, textAlign: "center" },
-  card: { padding: 14, gap: 10, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  card: { padding: 14, gap: 10, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 },
+  activity: { gap: 12 },
+  group: { gap: 6 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  cardTitle: { flexShrink: 1, color: colors.foreground, fontFamily: fonts.semibold, fontSize: 16 },
+  count: { minWidth: 26, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 13, overflow: "hidden", textAlign: "center", color: colors.foreground, backgroundColor: colors.secondary, fontFamily: fonts.medium, fontSize: 13 },
+  note: { borderRadius: 14, backgroundColor: colors.background },
   task: { flexShrink: 1, gap: 2 },
   value: { color: colors.foreground, fontFamily: fonts.medium, fontSize: 15, lineHeight: 21 },
   detail: { color: colors.mutedForeground, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },

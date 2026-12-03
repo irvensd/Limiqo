@@ -50,7 +50,7 @@ export default function ReviewRecommendations() {
 
 const styles = StyleSheet.create({
   list: { marginTop: 16, gap: 12 },
-  card: { padding: 14, gap: 8, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
+  card: { padding: 14, gap: 8, borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border },
   title: { color: colors.foreground, fontFamily: fonts.semibold, fontSize: 17, lineHeight: 22 },
   reason: { color: colors.mutedForeground, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
   suggestion: { color: colors.foreground, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20 },

@@ -1,5 +1,5 @@
 import { Link, useLocalSearchParams } from "expo-router";
-import { ArrowUpRight, Lightbulb } from "phosphor-react-native";
+import { CaretRight, Lightbulb } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import CommandPage from "@/components/CommandPage";
 import QuickCaptureForm from "@/components/QuickCaptureForm";
@@ -12,18 +12,19 @@ export default function CaptureScreen() {
   const ideaCount = state.ideas.filter((idea) => idea.status !== "archived").length;
 
   return (
-    <CommandPage title="Capture" subtitle="Add a task or save an idea before it slips away.">
-      <View style={styles.card}>
-        <QuickCaptureForm key={area ?? ""} defaultArea={area} showAreas />
+    <CommandPage title="Capture">
+      <View style={styles.capture}>
+        <QuickCaptureForm key={area ?? ""} defaultArea={area} variant="page" />
       </View>
       <Link href="/(tabs)/capture/ideas" asChild>
-        <Pressable style={styles.shelf}>
-          <Lightbulb size={22} color={colors.primary} />
+        <Pressable style={styles.shelf} accessibilityLabel="Idea Quarantine"
+          accessibilityHint={ideaCount === 1 ? "1 saved idea" : `${ideaCount} saved ideas`}>
+          <View style={styles.shelfIcon}><Lightbulb size={20} color={colors.primary} /></View>
           <View style={styles.shelfText}>
             <Text style={styles.heading}>Idea Quarantine</Text>
-            <Text style={styles.detail}>{ideaCount === 1 ? "1 idea on the shelf" : `${ideaCount} ideas on the shelf`}</Text>
+            <Text style={styles.detail}>{ideaCount === 1 ? "1 saved idea" : `${ideaCount} saved ideas`}</Text>
           </View>
-          <ArrowUpRight size={18} color={colors.mutedForeground} />
+          <CaretRight size={16} color={colors.mutedForeground} />
         </Pressable>
       </Link>
     </CommandPage>
@@ -31,26 +32,20 @@ export default function CaptureScreen() {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginTop: 24,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    backgroundColor: colors.card,
-  },
+  capture: { marginTop: 8 },
   shelf: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    padding: 16,
-    marginTop: 16,
-    minHeight: 60,
-    borderWidth: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 4,
+    marginTop: 20,
+    minHeight: 64,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
-    borderRadius: 14,
   },
-  shelfText: { flex: 1, gap: 4 },
+  shelfIcon: { width: 38, height: 38, alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: colors.secondary },
+  shelfText: { flex: 1, gap: 2 },
   heading: { color: colors.foreground, fontFamily: fonts.semibold, fontSize: 16 },
   detail: { color: colors.mutedForeground, fontFamily: fonts.regular, fontSize: 13 },
 });

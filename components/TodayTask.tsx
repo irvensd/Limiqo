@@ -1,4 +1,4 @@
-import { Check, Target } from "phosphor-react-native";
+import { Check, PencilSimple, Target } from "phosphor-react-native";
 import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -12,7 +12,6 @@ import Animated, {
 } from "react-native-reanimated";
 import AreaDot from "@/components/AreaDot";
 import { colors, fonts } from "@/constants/theme";
-import { pad } from "@/lib/helpers";
 import type { Task } from "@/lib/data";
 import TaskTimingSummary from "@/components/TaskTimingSummary";
 
@@ -20,7 +19,7 @@ const ease = Easing.out(Easing.cubic);
 
 export default function TodayTask({
   task,
-  index,
+  next,
   scheduledFor,
   goalTitle,
   projectTitle,
@@ -30,7 +29,7 @@ export default function TodayTask({
   onOpenProject,
 }: {
   task: Task;
-  index: number;
+  next: boolean;
   scheduledFor?: string;
   goalTitle?: string;
   projectTitle?: string;
@@ -71,19 +70,32 @@ export default function TodayTask({
     opacity: 1 - progress.value * 0.12,
   }), [progress]);
 
-  const numberStyle = useAnimatedStyle(() => ({
-    opacity: 0.8 - progress.value * 0.25,
-  }), [progress]);
-
   return (
     <View style={styles.row}>
-      <Animated.Text style={[styles.num, numberStyle]}>{pad(index + 1)}</Animated.Text>
+      <Pressable
+        onPressIn={() => {
+          press.value = withTiming(0.88, { duration: 90 });
+        }}
+        onPressOut={() => {
+          press.value = withSpring(1, { damping: 16, stiffness: 240 });
+        }}
+        onPress={onToggle}
+        style={styles.target}
+        accessibilityRole="button"
+        accessibilityLabel={task.done ? "Mark incomplete" : "Complete task"}
+        accessibilityHint={task.title}
+      >
+        <Animated.View style={[styles.check, circleStyle]}>
+          <Animated.View style={checkStyle}>
+            <Check size={14} color={colors.primaryForeground} weight="bold" />
+          </Animated.View>
+        </Animated.View>
+      </Pressable>
       <View style={styles.rowBody}>
-        <Pressable onPress={onOpenSlot} accessibilityLabel="Edit today’s slot">
-          <Animated.Text style={[styles.task, titleStyle, task.done && styles.strike]}>
-            {task.title}
-          </Animated.Text>
-        </Pressable>
+        {next ? <Text style={styles.next}>Next priority</Text> : null}
+        <Animated.Text style={[styles.task, titleStyle, task.done && styles.strike]}>
+          {task.title}
+        </Animated.Text>
         <TaskTimingSummary task={task} scheduledFor={scheduledFor} style={styles.timing} />
         <View style={styles.areaWrap}>
           <AreaDot area={task.area} />
@@ -99,23 +111,9 @@ export default function TodayTask({
           </Pressable>
         ) : null}
       </View>
-      <Pressable
-        onPressIn={() => {
-          press.value = withTiming(0.88, { duration: 90 });
-        }}
-        onPressOut={() => {
-          press.value = withSpring(1, { damping: 16, stiffness: 240 });
-        }}
-        onPress={onToggle}
-        hitSlop={10}
-        accessibilityRole="button"
-        accessibilityLabel={task.done ? "Mark incomplete" : "Complete task"}
-      >
-        <Animated.View style={[styles.check, circleStyle]}>
-          <Animated.View style={checkStyle}>
-            <Check size={14} color={colors.primaryForeground} weight="bold" />
-          </Animated.View>
-        </Animated.View>
+      <Pressable onPress={onOpenSlot} style={styles.target} accessibilityRole="button"
+        accessibilityLabel="Edit today’s slot" accessibilityHint={task.title}>
+        <PencilSimple size={17} color={colors.mutedForeground} />
       </Pressable>
     </View>
   );
@@ -125,18 +123,14 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 16,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-    paddingVertical: 22,
-  },
-  num: {
-    width: 36,
-    color: "rgba(150,157,148,0.8)",
-    fontSize: 28,
-    fontFamily: fonts.regular,
+    gap: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    paddingVertical: 11,
   },
   rowBody: { flex: 1 },
+  target: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  next: { color: colors.primary, fontSize: 12, fontFamily: fonts.semibold, marginBottom: 3 },
   timing: { marginTop: 4 },
   task: {
     fontSize: 18,
@@ -156,6 +150,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   fromText: {
+    flexShrink: 1,
     color: colors.mutedForeground,
     fontSize: 12,
     fontFamily: fonts.medium,

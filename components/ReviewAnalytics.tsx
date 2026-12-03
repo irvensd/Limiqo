@@ -172,7 +172,7 @@ function TaskTimeSheet({ tasks, onClose }: {
 
 const styles = StyleSheet.create({
   analytics: { gap: 12, marginTop: 14 },
-  card: { padding: 14, gap: 10, borderWidth: 1, borderRadius: 14, borderColor: colors.border, backgroundColor: colors.card },
+  card: { padding: 14, gap: 10, borderWidth: 1, borderRadius: 18, borderColor: colors.border, backgroundColor: colors.card },
   headingRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   trendRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 24 },
   trendLabel: { minWidth: 106 },

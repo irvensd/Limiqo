@@ -6,7 +6,7 @@ import ConfirmSheet from "@/components/ConfirmSheet";
 import ProgressBar from "@/components/ProgressBar";
 import { SectionLabel } from "@/components/Type";
 import { colors, fonts } from "@/constants/theme";
-import { daysRemaining, formatShortDate, startOfLocalDay } from "@/lib/helpers";
+import { daysRemaining, startOfLocalDay } from "@/lib/helpers";
 import { useStore } from "@/lib/store";
 
 const checks = [
@@ -40,7 +40,6 @@ export default function WeeklyReview() {
 
   return (
     <View style={styles.review}>
-      <SectionLabel>{`Week of ${formatShortDate(start.toISOString())}`}</SectionLabel>
       <View style={styles.cards}>
         {stats.map(({ label, value }) => (
           <View key={label} style={styles.card}>
@@ -94,12 +93,12 @@ export default function WeeklyReview() {
 }
 
 const styles = StyleSheet.create({
-  review: { marginTop: 24, gap: 14 },
+  review: { marginTop: 6, gap: 14 },
   cards: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  card: { flex: 1, minWidth: 84, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 14, padding: 12, gap: 6 },
+  card: { flex: 1, minWidth: 84, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, borderRadius: 18, padding: 12, gap: 6 },
   number: { color: colors.primary, fontSize: 27, fontFamily: fonts.semibold },
   detail: { color: colors.mutedForeground, fontSize: 13, lineHeight: 18, fontFamily: fonts.regular },
-  checklist: { marginTop: 14, gap: 8 },
+  checklist: { gap: 8, padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
   checkHead: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 8 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, minHeight: 52, borderBottomColor: colors.border, borderBottomWidth: StyleSheet.hairlineWidth },
   check: { width: 24, height: 24, borderRadius: 6, borderWidth: 1, borderColor: colors.mutedForeground, alignItems: "center", justifyContent: "center" },

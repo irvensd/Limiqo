@@ -30,7 +30,7 @@ Scan the terminal QR with Camera on iPhone or Expo Go on Android. This build use
 - **Today** shows the three unfinished priority slots, Up next, and a Quick Capture shortcut.
 - **Plan** brings together goals, projects, and tasks. Filter by workspace or task status, and move waiting tasks onto Today.
 - **Capture** files tasks in Up next and ideas in Idea Quarantine. Choose a workspace before saving.
-- **Life** lets you create, rename, and hide workspaces. Renaming updates their existing items.
+- **Life** opens tools like Finance, Career, and Learning. Switch to Workspaces to group plans and ideas or create, rename, and hide workspaces. Renaming updates their existing items.
 - **Review** shows recorded completions for the week and saves your check-in progress.
 
 ## Import and back up lists

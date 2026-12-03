@@ -29,8 +29,8 @@ export default function TabLayout() {
           borderTopWidth: 0,
           borderWidth: 1,
           borderColor: colors.border,
-          paddingTop: 6,
-          paddingBottom: 6,
+          paddingTop: 3,
+          paddingBottom: 3,
           elevation: 16,
           shadowColor: "#000",
           shadowOffset: { width: 0, height: 10 },
@@ -40,9 +40,6 @@ export default function TabLayout() {
             android: { overflow: "hidden" },
             default: {},
           }),
-        },
-        tabBarItemStyle: {
-          paddingVertical: 4,
         },
         tabBarLabelStyle: {
           fontFamily: fonts.medium,

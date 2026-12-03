@@ -1,6 +1,7 @@
 import { AESEncryptionKey, AESSealedData, aesDecryptAsync, aesEncryptAsync } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import { openDatabaseAsync, type SQLiteDatabase } from "expo-sqlite";
+import { decode, encode } from "@stablelib/utf8";
 import { FinanceConflict, openEncryptedLedger, type FinanceCredentials, type SealedBook } from "./vault";
 
 const keyName = "limiqo.finance.v1";
@@ -64,12 +65,12 @@ export async function openFinanceVault(_credentials?: FinanceCredentials) {
     },
   }, {
     async seal(plain) {
-      const sealed = await aesEncryptAsync(new TextEncoder().encode(plain), activeKey);
+      const sealed = await aesEncryptAsync(encode(plain), activeKey);
       return sealed.combined("base64");
     },
     async open(ciphertext) {
       const plain = await aesDecryptAsync(AESSealedData.fromCombined(ciphertext), activeKey);
-      return new TextDecoder().decode(plain);
+      return decode(plain);
     },
   });
 }

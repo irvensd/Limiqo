@@ -1,22 +1,46 @@
 import { useState } from "react";
-import { Link } from "expo-router";
-import { ArrowUpRight, BookOpen, Briefcase, ForkKnife, NotePencil, PencilSimple, Stack, Target, Wallet } from "phosphor-react-native";
+import { Link, type Href } from "expo-router";
+import { ArrowUpRight, Barbell, BookOpen, Briefcase, CaretRight, ForkKnife, GraduationCap, NotePencil, PencilSimple, Stack, Target, Wallet } from "phosphor-react-native";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import CommandPage from "@/components/CommandPage";
 import FilterChoices from "@/components/FilterChoices";
 import FormModal from "@/components/FormModal";
 import PrimaryButton from "@/components/PrimaryButton";
-import { SectionLabel } from "@/components/Type";
 import { fieldStyles, SheetActions } from "@/components/fields";
 import { colorForArea, colors, fonts } from "@/constants/theme";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
+
+const lifeViews = ["Tools", "Workspaces"] as const;
+
+const toolGroups = [
+  {
+    title: "Money & work",
+    tools: [
+      { title: "Finance", detail: "Transactions, bills, budgets, and savings", href: "/finance", Icon: Wallet },
+      { title: "Career", detail: "Career goals, certifications, and applications", href: "/career", Icon: Briefcase },
+      { title: "Business portfolio", detail: "Ventures, products, and weekly capacity", href: "/portfolio", Icon: Stack },
+      { title: "Milestones", detail: "Target dates and what’s due next", href: "/milestones", Icon: Target },
+    ],
+  },
+  {
+    title: "Health & personal",
+    tools: [
+      { title: "Fitness", detail: "Workouts, routines, and body weight", href: "/fitness", Icon: Barbell },
+      { title: "Nutrition", detail: "Meal plans, nutrition targets, and groceries", href: "/nutrition", Icon: ForkKnife },
+      { title: "Faith", detail: "Reading, prayer, study, and ministry", href: "/faith", Icon: BookOpen },
+      { title: "Personal", detail: "Appointments, routines, and follow-ups", href: "/personal", Icon: NotePencil },
+      { title: "Learning", detail: "Study plans, reading, and language goals", href: "/learning", Icon: GraduationCap },
+    ],
+  },
+] satisfies { title: string; tools: { title: string; detail: string; href: Href; Icon: typeof Wallet }[] }[];
 
 const starterNames = ["Work", "Career", "Business", "Fitness", "Faith", "Personal", "Learning"];
 
 export default function LifeScreen() {
   const { state, dispatch } = useStore();
   const { say } = useUI();
+  const [view, setView] = useState<(typeof lifeViews)[number]>("Tools");
   const [editor, setEditor] = useState<{ area?: string } | null>(null);
   const [name, setName] = useState("");
   const [shown, setShown] = useState(true);
@@ -57,144 +81,110 @@ export default function LifeScreen() {
 
   return (
     <>
-      <CommandPage title="Life" subtitle="Group tasks, goals, projects, and ideas by the areas of your life.">
-        <Link href="/finance" asChild>
-          <Pressable style={styles.finance}>
-            <Wallet size={24} color={colors.primary} />
-            <View style={styles.financeText}>
-              <Text style={styles.name}>Finance</Text>
-              <Text style={styles.detail}>Income, expenses, and monthly totals</Text>
-            </View>
-            <ArrowUpRight size={16} color={colors.primary} />
-          </Pressable>
-        </Link>
-        <Link href="/career" asChild>
-          <Pressable style={styles.career}>
-            <Briefcase size={24} color={colors.accent} />
-            <View style={styles.financeText}>
-              <Text style={styles.name}>Career</Text>
-              <Text style={styles.detail}>Objectives, salary goals, and certifications</Text>
-            </View>
-            <ArrowUpRight size={16} color={colors.accent} />
-          </Pressable>
-        </Link>
-        <Link href="/portfolio" asChild>
-          <Pressable style={styles.career}>
-            <Stack size={24} color={colors.primary} />
-            <View style={styles.financeText}>
-              <Text style={styles.name}>Business portfolio</Text>
-              <Text style={styles.detail}>Ventures, products, and weekly capacity</Text>
-            </View>
-            <ArrowUpRight size={16} color={colors.primary} />
-          </Pressable>
-        </Link>
-        <Link href="/milestones" asChild>
-          <Pressable style={styles.career}>
-            <Target size={24} color={colors.accent} />
-            <View style={styles.financeText}>
-              <Text style={styles.name}>Milestones</Text>
-              <Text style={styles.detail}>Target dates and what’s due next</Text>
-            </View>
-            <ArrowUpRight size={16} color={colors.accent} />
-          </Pressable>
-        </Link>
-        <Link href="/fitness" asChild>
-          <Pressable style={styles.career}>
-            <Target size={24} color={colors.primary} />
-            <View style={styles.financeText}>
-              <Text style={styles.name}>Fitness</Text>
-              <Text style={styles.detail}>Workout routines, logs, and body weight</Text>
-            </View>
-            <ArrowUpRight size={16} color={colors.primary} />
-          </Pressable>
-        </Link>
-        <Link href="/nutrition" asChild>
-          <Pressable style={styles.career}>
-            <ForkKnife size={24} color={colors.accent} />
-            <View style={styles.financeText}>
-              <Text style={styles.name}>Nutrition</Text>
-              <Text style={styles.detail}>Daily targets, weekly meals, and groceries</Text>
-            </View>
-            <ArrowUpRight size={16} color={colors.accent} />
-          </Pressable>
-        </Link>
-        <Link href="/faith" asChild>
-          <Pressable style={styles.career}>
-            <BookOpen size={24} color={colors.primary} />
-            <View style={styles.financeText}>
-              <Text style={styles.name}>Faith</Text>
-              <Text style={styles.detail}>Reading, prayer, study, and ministry</Text>
-            </View>
-            <ArrowUpRight size={16} color={colors.primary} />
-          </Pressable>
-        </Link>
-        <Link href="/personal" asChild>
-          <Pressable accessibilityLabel="Personal" style={styles.career}>
-            <NotePencil size={24} color={colors.accent} />
-            <View style={styles.financeText}>
-              <Text style={styles.name}>Personal</Text>
-              <Text style={styles.detail}>Appointments, routines, follow-ups, and notes</Text>
-            </View>
-            <ArrowUpRight size={16} color={colors.accent} />
-          </Pressable>
-        </Link>
-        <View style={styles.heading}>
-          <SectionLabel>Workspaces</SectionLabel>
-          <PrimaryButton label="New workspace" onPress={() => openEditor()} />
+      <CommandPage title="Life" subtitle="Open a tool or organize tasks, projects, and ideas in Workspaces.">
+        <View accessibilityRole="tablist" accessibilityLabel="Life views" style={styles.views}>
+          {lifeViews.map((item) => (
+            <Pressable
+              key={item}
+              accessibilityRole="tab"
+              aria-selected={view === item}
+              onPress={() => setView(item)}
+              style={({ pressed }) => [styles.view, view === item && styles.selectedView, pressed && styles.pressed]}
+            >
+              <Text style={[styles.viewLabel, view === item && styles.selectedLabel]}>{item}</Text>
+            </Pressable>
+          ))}
         </View>
-        {visibleAreas.length === 0 ? (
-          <Text style={styles.detail}>All workspaces are hidden. Open Hidden workspaces to show one.</Text>
-        ) : null}
-        <View style={styles.list}>
-          {visibleAreas.map((area) => {
-            const tasks = state.tasks.filter((task) => task.area === area && !task.done).length;
-            const projects = state.projects.filter((project) => project.area === area && project.status === "active").length;
-            const ideas = state.ideas.filter((idea) => idea.area === area && idea.status !== "archived").length;
-            return (
-              <View key={area} style={styles.card}>
-                <View style={styles.cardHead}>
-                  <View style={styles.cardTitle}>
-                    <View style={[styles.dot, { backgroundColor: colorForArea(area) }]} />
-                    <Text style={styles.name}>{area}</Text>
-                  </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Configure ${area}`}
-                    style={styles.config} onPress={() => openEditor(area)}>
-                    <PencilSimple size={18} color={colors.mutedForeground} />
-                  </Pressable>
-                </View>
-                <Text style={styles.detail}>{tasks} open {tasks === 1 ? "task" : "tasks"} · {projects} active {projects === 1 ? "project" : "projects"}</Text>
-                <View style={styles.links}>
-                  <Link href={{ pathname: "/(tabs)/plan", params: { area } }} asChild>
-                    <Pressable accessibilityLabel={`Open plan for ${area}`} style={styles.link}>
-                      <Text style={styles.linkText}>Open plan</Text>
-                      <ArrowUpRight size={14} color={colors.primary} />
-                    </Pressable>
-                  </Link>
-                  <Link href={{ pathname: "/(tabs)/capture/ideas", params: { area } }} asChild>
-                    <Pressable accessibilityLabel={`View ideas for ${area}`} style={styles.link}>
-                      <Text style={styles.linkText}>{ideas} {ideas === 1 ? "idea" : "ideas"}</Text>
-                      <ArrowUpRight size={14} color={colors.primary} />
-                    </Pressable>
-                  </Link>
+        {view === "Tools" ? (
+          <View style={styles.tools}>
+            {toolGroups.map((group) => (
+              <View key={group.title} style={styles.group}>
+                <Text accessibilityRole="header" style={styles.groupTitle}>{group.title}</Text>
+                <View style={styles.panel}>
+                  {group.tools.map(({ title, detail, href, Icon }, index) => (
+                    <Link key={href} href={href} asChild>
+                      <Pressable
+                        accessibilityLabel={title}
+                        accessibilityHint={detail}
+                        style={index > 0 ? styles.toolSeparated : styles.tool}
+                      >
+                        <View style={styles.glyph}>
+                          <Icon size={21} color={colors.primary} />
+                        </View>
+                        <View style={styles.toolText}>
+                          <Text style={styles.name}>{title}</Text>
+                          <Text style={styles.detail}>{detail}</Text>
+                        </View>
+                        <CaretRight size={16} color={colors.mutedForeground} />
+                      </Pressable>
+                    </Link>
+                  ))}
                 </View>
               </View>
-            );
-          })}
-        </View>
-        {hiddenAreas.length ? (
-          <View style={styles.hiddenGroup}>
-            <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHidden }} onPress={() => setShowHidden(!showHidden)}>
-              <Text style={styles.linkText}>Hidden workspaces ({hiddenAreas.length})</Text>
-            </Pressable>
-            {showHidden && hiddenAreas.map((area) => (
-              <Pressable key={area} accessibilityRole="button" accessibilityLabel={`Configure ${area}`}
-                onPress={() => openEditor(area)} style={styles.hiddenRow}>
-                <Text style={styles.name}>{area}</Text>
-                <PencilSimple size={18} color={colors.mutedForeground} />
-              </Pressable>
             ))}
           </View>
-        ) : null}
+        ) : (
+          <View>
+            <View style={styles.heading}>
+              <PrimaryButton label="New workspace" onPress={() => openEditor()} />
+            </View>
+            {visibleAreas.length === 0 ? (
+              <Text style={styles.detail}>
+                {hiddenAreas.length ? "All workspaces are hidden. Open Hidden workspaces to show one." : "Create a workspace to group related tasks, projects, and ideas."}
+              </Text>
+            ) : null}
+            <View style={styles.list}>
+              {visibleAreas.map((area) => {
+                const tasks = state.tasks.filter((task) => task.area === area && !task.done).length;
+                const projects = state.projects.filter((project) => project.area === area && project.status === "active").length;
+                const ideas = state.ideas.filter((idea) => idea.area === area && idea.status !== "archived").length;
+                return (
+                  <View key={area} style={styles.card}>
+                    <View style={styles.cardHead}>
+                      <View style={styles.cardTitle}>
+                        <View style={[styles.dot, { backgroundColor: colorForArea(area) }]} />
+                        <Text style={styles.name}>{area}</Text>
+                      </View>
+                      <Pressable accessibilityRole="button" accessibilityLabel={`Configure ${area}`}
+                        style={styles.config} onPress={() => openEditor(area)}>
+                        <PencilSimple size={18} color={colors.mutedForeground} />
+                      </Pressable>
+                    </View>
+                    <Text style={styles.detail}>{tasks} open {tasks === 1 ? "task" : "tasks"} · {projects} active {projects === 1 ? "project" : "projects"}</Text>
+                    <View style={styles.links}>
+                      <Link href={{ pathname: "/(tabs)/plan", params: { area } }} asChild>
+                        <Pressable accessibilityLabel={`Open plan for ${area}`} style={styles.link}>
+                          <Text style={styles.linkText}>Open plan</Text>
+                          <ArrowUpRight size={14} color={colors.primary} />
+                        </Pressable>
+                      </Link>
+                      <Link href={{ pathname: "/(tabs)/capture/ideas", params: { area } }} asChild>
+                        <Pressable accessibilityLabel={`View ideas for ${area}`} style={styles.link}>
+                          <Text style={styles.linkText}>{ideas} {ideas === 1 ? "idea" : "ideas"}</Text>
+                          <ArrowUpRight size={14} color={colors.primary} />
+                        </Pressable>
+                      </Link>
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+            {hiddenAreas.length ? (
+              <View style={styles.hiddenGroup}>
+                <Pressable accessibilityRole="button" accessibilityState={{ expanded: showHidden }} onPress={() => setShowHidden(!showHidden)}>
+                  <Text style={styles.linkText}>Hidden workspaces ({hiddenAreas.length})</Text>
+                </Pressable>
+                {showHidden && hiddenAreas.map((area) => (
+                  <Pressable key={area} accessibilityRole="button" accessibilityLabel={`Configure ${area}`}
+                    onPress={() => openEditor(area)} style={styles.hiddenRow}>
+                    <Text style={styles.name}>{area}</Text>
+                    <PencilSimple size={18} color={colors.mutedForeground} />
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        )}
       </CommandPage>
       <FormModal title="Life" heading={editor?.area ? "Configure workspace" : "New workspace"}
         open={editor !== null} onClose={() => setEditor(null)}>
@@ -233,11 +223,30 @@ export default function LifeScreen() {
   );
 }
 
+const toolRow = {
+  minHeight: 66,
+  paddingVertical: 10,
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 12,
+} as const;
+
 const styles = StyleSheet.create({
-  finance: { marginTop: 24, padding: 16, gap: 12, flexDirection: "row", alignItems: "center", borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
-  financeText: { flex: 1, gap: 3 },
-  career: { marginTop: 12, padding: 16, gap: 12, flexDirection: "row", alignItems: "center", borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
-  heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 24, marginBottom: 14 },
+  views: { marginTop: 24, flexDirection: "row", padding: 4, gap: 4, borderRadius: 24, backgroundColor: colors.sidebar, borderWidth: 1, borderColor: colors.border },
+  view: { flex: 1, minHeight: 44, paddingHorizontal: 8, justifyContent: "center", alignItems: "center", borderRadius: 20 },
+  selectedView: { backgroundColor: colors.secondary },
+  viewLabel: { color: colors.mutedForeground, fontFamily: fonts.medium, fontSize: 15, textAlign: "center" },
+  selectedLabel: { color: colors.foreground, fontFamily: fonts.semibold },
+  pressed: { opacity: 0.76 },
+  tools: { marginTop: 24, gap: 24 },
+  group: { gap: 10 },
+  groupTitle: { color: colors.mutedForeground, fontFamily: fonts.semibold, fontSize: 14, paddingHorizontal: 2 },
+  panel: { borderRadius: 18, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14 },
+  tool: toolRow,
+  toolSeparated: { ...toolRow, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  glyph: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.secondary },
+  toolText: { flex: 1, gap: 3 },
+  heading: { alignItems: "flex-end", marginTop: 18, marginBottom: 14 },
   list: { gap: 12 },
   card: { borderColor: colors.border, borderWidth: 1, backgroundColor: colors.card, borderRadius: 14, paddingHorizontal: 16, paddingTop: 6, paddingBottom: 5, gap: 4 },
   cardHead: { flexDirection: "row", alignItems: "center", gap: 8, justifyContent: "space-between" },
