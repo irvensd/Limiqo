@@ -13,7 +13,8 @@ import ProgressBar from "@/components/ProgressBar";
 import ScreenHead from "@/components/ScreenHead";
 import SwapTodaySheet from "@/components/SwapTodaySheet";
 import { SectionLabel, Subtitle, Title } from "@/components/Type";
-import { colors, floatingTab, fonts } from "@/constants/theme";
+import useFloatingTabMetrics from "@/components/useFloatingTabMetrics";
+import { colors, fonts } from "@/constants/theme";
 import type { Goal, GoalStatus } from "@/lib/data";
 import { pad, todayIsFull } from "@/lib/helpers";
 import { linkedCounts } from "@/lib/progress";
@@ -21,6 +22,7 @@ import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
 export default function GoalsScreen() {
+  const { clearance } = useFloatingTabMetrics();
   const { state, dispatch } = useStore();
   const { openGoal, say } = useUI();
   const { area: requestedArea } = useLocalSearchParams<{ area?: string }>();
@@ -81,7 +83,7 @@ export default function GoalsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: clearance }]}>
         <ScreenHead kicker="Plan" parent={{ pathname: "/(tabs)/plan", params: area ? { area } : undefined }} />
         <Title>{area ? `Goals · ${area}` : "Goals"}</Title>
         <Subtitle>Aims you hold on purpose. Not a schedule.</Subtitle>
@@ -280,7 +282,7 @@ export default function GoalsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: floatingTab.clearance },
+  content: { paddingHorizontal: 24, paddingTop: 20 },
   empty: {
     color: colors.mutedForeground,
     fontSize: 14,

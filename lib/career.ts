@@ -1,4 +1,5 @@
 import { isDateKey } from "./task-timing";
+import type { Task } from "./data";
 
 export const certificationStatuses = [
   { value: "planned", title: "Planned" },
@@ -27,6 +28,21 @@ export const applicationStages = [
 export type ApplicationStage = (typeof applicationStages)[number]["value"];
 export type JobEvent = { kind: "interview" | "follow-up"; taskId: string };
 export type JobApplication = { id: string; company: string; role: string; url: string; stage: ApplicationStage; events: JobEvent[] };
+
+export function nextCareerEvent(applications: readonly JobApplication[], tasks: ReadonlyMap<string, Task>, now: Date) {
+  const events = applications.flatMap((application) => {
+    if (["accepted", "rejected", "withdrawn"].includes(application.stage)) return [];
+    return application.events.flatMap(({ taskId, kind }) => {
+      const task = tasks.get(taskId);
+      return task?.scheduledFor && !task.done
+        ? [{ application, kind, scheduledFor: task.scheduledFor, area: task.area }] : [];
+    });
+  }).sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor));
+  const upcoming = events.find(({ scheduledFor }) => new Date(scheduledFor) >= now);
+  if (upcoming) return { ...upcoming, overdue: false };
+  const followUp = events.find(({ kind }) => kind === "follow-up");
+  return followUp ? { ...followUp, overdue: true } : null;
+}
 export const studyKinds = [{ value: "skill", title: "Skill" }, { value: "course", title: "Course" }, { value: "lab", title: "Lab" }] as const;
 const learningKinds = [...studyKinds, { value: "reading", title: "Reading" }, { value: "language", title: "Language" }] as const;
 

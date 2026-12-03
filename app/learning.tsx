@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { Link, Redirect } from "expo-router";
+import { Link, Redirect, useLocalSearchParams } from "expo-router";
 import { PencilSimple } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
-import CommandPage from "@/components/CommandPage";
+import LifeToolPage from "@/components/LifeToolPage";
 import FilterChoices from "@/components/FilterChoices";
 import FormModal from "@/components/FormModal";
-import PrimaryButton from "@/components/PrimaryButton";
 import SwapTodaySheet from "@/components/SwapTodaySheet";
 import { SectionLabel } from "@/components/Type";
 import { fieldStyles, SheetActions } from "@/components/fields";
@@ -50,6 +49,7 @@ function planLabel(kind: StudyPlan["kind"]) {
 export default function LearningScreen() {
   const { state, dispatch, now } = useStore();
   const { say } = useUI();
+  const { from } = useLocalSearchParams<{ from?: string }>();
   const [view, setView] = useState<(typeof sections)[number]["value"]>("study");
   const [editor, setEditor] = useState<Editor | null>(null);
   const [swap, setSwap] = useState<Task | null>(null);
@@ -71,6 +71,8 @@ export default function LearningScreen() {
     readingLists.set(key, group);
   }
   const newKind = view === "study" ? "skill" : view;
+  const nextStudy = plans.find((plan) => plan.status !== "completed" && plan.nextStudyAction
+    && (!plan.studyTaskId || !tasks.get(plan.studyTaskId)?.done));
 
   function renderPlan(plan: StudyPlan) {
     const minutes = plan.sessions.reduce((total, session) => total + session.minutes, 0);
@@ -163,10 +165,14 @@ export default function LearningScreen() {
 
   return (
     <>
-      <CommandPage title="Learning" kicker="Career" parent="/career">
+      <LifeToolPage title="Learning" kicker={from === "career" ? "Career" : "Life"}
+        parent={from === "career" ? "/career" : "/(tabs)/life"}
+        action={{ label: "Add " + planLabel(newKind), onPress: () => setEditor({ type: "plan", kind: newKind }) }}
+        attention={{ title: "Next study action", detail: nextStudy
+          ? nextStudy.title + " · " + (nextStudy.studyTaskId ? tasks.get(nextStudy.studyTaskId)?.title ?? nextStudy.nextStudyAction : nextStudy.nextStudyAction)
+          : "No next action set for this view." }}>
         <View style={styles.list}>
           <FilterChoices label="Learning sections" choices={sections} value={view} onChange={setView} />
-          <PrimaryButton label={"Add " + planLabel(newKind)} onPress={() => setEditor({ type: "plan", kind: newKind })} />
           {!plans.length ? <Text style={styles.detail}>{emptyMessages[view]}</Text> : null}
           {view === "reading" ? [...readingLists.values()].map(({ name, items }) => (
             <View key={name} style={styles.list}>
@@ -182,7 +188,7 @@ export default function LearningScreen() {
             </View>
           )) : plans.map(renderPlan)}
         </View>
-      </CommandPage>
+      </LifeToolPage>
       {editor ? <LearningEditor editor={editor} today={today} dispatch={dispatch} onClose={() => setEditor(null)} /> : null}
       {swap ? <SwapTodaySheet open incomingTitle={swap.title} onClose={() => setSwap(null)}
         onChoose={async (outId) => {

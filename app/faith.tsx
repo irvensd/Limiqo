@@ -3,9 +3,8 @@ import { Link, Redirect } from "expo-router";
 import { PencilSimple } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
-import CommandPage from "@/components/CommandPage";
+import LifeToolPage from "@/components/LifeToolPage";
 import FilterChoices from "@/components/FilterChoices";
-import PrimaryButton from "@/components/PrimaryButton";
 import ProgressBar from "@/components/ProgressBar";
 import QuickCaptureSheet from "@/components/QuickCaptureSheet";
 import ScheduleTaskSheet from "@/components/ScheduleTaskSheet";
@@ -41,14 +40,42 @@ export default function FaithScreen() {
   const ministry = state.areas.find((area) => area.toLowerCase() === "ministry");
   const commitmentTasks = commitments.map(({ taskId }) => tasks.get(taskId)).filter((task): task is Task => Boolean(task));
 
+  const nextReading = readingPlans.find((plan) => plan.passages.some((passage) => !passage.done));
+  const nextPassage = nextReading?.passages.find((passage) => !passage.done);
+  const nextCommitment = commitmentTasks.filter((task) => !task.done)
+    .sort((a, b) => (a.scheduledFor ?? a.dueDate ?? "9999").localeCompare(b.scheduledFor ?? b.dueDate ?? "9999"))[0];
+  const commitmentDay = nextCommitment?.scheduledFor?.slice(0, 10) ?? nextCommitment?.dueDate;
+  const unanswered = prayers.filter((prayer) => !prayer.answered).length;
+  const latestStudy = studies.reduce<(typeof studies)[number] | undefined>((latest, entry) =>
+    !latest || entry.date >= latest.date ? entry : latest, undefined);
+  const actions = {
+    reading: { label: "Add reading plan", onPress: () => setEditor({ type: "reading" }) },
+    prayer: { label: "Add prayer", onPress: () => setEditor({ type: "prayer" }) },
+    study: { label: "Add study entry", onPress: () => setEditor({ type: "study" }) },
+    commitments: { label: "Add commitment", onPress: () => setAdding(true) },
+  };
+
   return (
     <>
-      <CommandPage title="Faith" kicker="Life" parent="/(tabs)/life">
+      <LifeToolPage title="Faith" action={actions[view]}
+        attention={view === "prayer" ? {
+          title: "Prayer list",
+          detail: unanswered ? `${unanswered} open prayer ${unanswered === 1 ? "request" : "requests"}.` : "No open prayer requests.",
+        } : view === "commitments" ? {
+          title: nextCommitment ? "Next ministry commitment" : "Ministry commitments",
+          detail: nextCommitment ? [nextCommitment.title, commitmentDay && dayLabel(commitmentDay)].filter(Boolean).join(" · ")
+            : "Add a commitment to see what’s next.",
+        } : view === "study" ? {
+          title: "Latest study entry",
+          detail: latestStudy ? latestStudy.title + " · " + dayLabel(latestStudy.date) : "No study entries logged.",
+        } : {
+          title: "Next reading",
+          detail: nextReading && nextPassage ? nextReading.title + " · " + nextPassage.reference : "No unread passages in your plans.",
+        }}>
         <View style={styles.list}>
           <FilterChoices label="Faith sections" choices={views} value={view} onChange={setView} />
           {view === "reading" ? (
             <>
-              <PrimaryButton label="Add reading plan" onPress={() => setEditor({ type: "reading" })} />
               {!readingPlans.length ? <Text style={styles.detail}>Add passages to a Bible reading plan and check them off as you read.</Text> : null}
               {readingPlans.map((plan) => {
                 const count = plan.passages.filter(({ done }) => done).length;
@@ -69,7 +96,6 @@ export default function FaithScreen() {
             </>
           ) : view === "prayer" ? (
             <>
-              <PrimaryButton label="Add prayer" onPress={() => setEditor({ type: "prayer" })} />
               {!prayers.length ? <Text style={styles.detail}>Keep a list of prayer requests and mark when you prayed for them.</Text> : null}
               {[false, true].map((answered) => {
                 const matching = prayers.filter((prayer) => prayer.answered === answered);
@@ -95,7 +121,6 @@ export default function FaithScreen() {
             </>
           ) : view === "study" ? (
             <>
-              <PrimaryButton label="Add study entry" onPress={() => setEditor({ type: "study" })} />
               {!studies.length ? <Text style={styles.detail}>Log a passage you studied or a question you practiced answering.</Text> : null}
               {faithStudyKinds.map(({ value, title }) => {
                 const matching = studies.filter(({ kind }) => kind === value).reverse().sort((a, b) => b.date.localeCompare(a.date));
@@ -116,7 +141,6 @@ export default function FaithScreen() {
           ) : (
             <>
               <View style={styles.actions}>
-                <PrimaryButton label="Add commitment" onPress={() => setAdding(true)} />
                 <Link href={{ pathname: "/(tabs)/plan", params: { area: ministry } }} asChild>
                   <Pressable style={styles.linkButton}><Text style={styles.link}>Open ministry plan</Text></Pressable>
                 </Link>
@@ -149,7 +173,7 @@ export default function FaithScreen() {
             </>
           )}
         </View>
-      </CommandPage>
+      </LifeToolPage>
       {editor ? <FaithEditor editor={editor} today={today} onClose={() => setEditor(null)} /> : null}
       {adding ? <CommitmentEditor onClose={() => setAdding(false)} /> : null}
       {scheduling ? <ScheduleTaskSheet day={today} available={[]} task={scheduling} heading="Schedule commitment"

@@ -1,22 +1,20 @@
 import { useState } from "react";
 import { Link, Redirect } from "expo-router";
 import { ArrowUpRight, PencilSimple } from "phosphor-react-native";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
 import FilterChoices from "@/components/FilterChoices";
 import FormModal from "@/components/FormModal";
 import MilestoneLink from "@/components/MilestoneLink";
-import PrimaryButton from "@/components/PrimaryButton";
-import ScreenHead from "@/components/ScreenHead";
-import { SectionLabel, Subtitle, Title } from "@/components/Type";
+import LifeToolPage from "@/components/LifeToolPage";
+import { SectionLabel } from "@/components/Type";
 import { fieldStyles, SheetActions } from "@/components/fields";
 import { colors, fonts } from "@/constants/theme";
-import { certificationStatuses, readCareer, type CareerObjective, type Certification, type CertificationStatus } from "@/lib/career";
+import { certificationStatuses, nextCareerEvent, readCareer, type CareerObjective, type Certification, type CertificationStatus } from "@/lib/career";
 import { formatMoney, parseCents } from "@/lib/finance/ledger";
 import { localDateKey, uid } from "@/lib/helpers";
 import type { Action } from "@/lib/planner";
-import { formatCalendarDay } from "@/lib/schedule";
+import { formatCalendarDay, formatScheduleTime } from "@/lib/schedule";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
@@ -32,18 +30,26 @@ export default function CareerScreen() {
   const { objectives, certifications } = state.career;
   const today = localDateKey(now);
   const tasks = new Map(state.tasks.map((task) => [task.id, task]));
-  const nextExam = certifications.reduce<string | null>((soonest, item) => {
-    if (item.status === "earned" || !item.examDate || item.examDate < today) return soonest;
-    return !soonest || item.examDate < soonest ? item.examDate : soonest;
-  }, null);
+  const nextExam = certifications.filter((item) => item.status !== "earned" && item.examDate && item.examDate >= today)
+    .sort((a, b) => (a.examDate ?? "").localeCompare(b.examDate ?? ""))[0];
+  const nextEvent = nextCareerEvent(state.career.jobApplications, tasks, now);
   const dateLabel = (date: string) => formatCalendarDay(date, { month: "short", day: "numeric", year: "numeric" });
 
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <ScreenHead kicker="Life" parent="/(tabs)/life" />
-        <Title>Career</Title>
-        <Subtitle>Track your career goals, job search, and certifications.</Subtitle>
+    <>
+      <LifeToolPage title="Career" action={{ label: "Add objective", onPress: () => setEditor({ type: "objective" }) }}
+        attention={nextEvent ? {
+          title: nextEvent.overdue ? "Overdue follow-up" : nextEvent.kind === "interview" ? "Next interview" : "Next follow-up",
+          detail: nextEvent.application.role + " · " + nextEvent.application.company + " · "
+            + dateLabel(nextEvent.scheduledFor.slice(0, 10)) + " at " + formatScheduleTime(nextEvent.scheduledFor),
+          link: { label: "View career event in Calendar", href: { pathname: "/(tabs)/plan/calendar",
+            params: { day: nextEvent.scheduledFor.slice(0, 10), area: nextEvent.area } } },
+        } : nextExam?.examDate ? {
+          title: "Next exam · " + dateLabel(nextExam.examDate), detail: nextExam.name,
+        } : {
+          title: "Upcoming career dates",
+          detail: "No interviews, follow-ups, or exams scheduled.",
+        }}>
         <View style={styles.section}>
           <Link href="/job-applications" asChild>
             <Pressable style={styles.card}>
@@ -54,7 +60,7 @@ export default function CareerScreen() {
               <Text style={styles.detail}>Track stages, interviews, and follow-ups</Text>
             </Pressable>
           </Link>
-          <Link href="/learning" asChild>
+          <Link href={{ pathname: "/learning", params: { from: "career" } }} asChild>
             <Pressable style={styles.card}>
               <View style={styles.cardHead}>
                 <Text style={styles.heading}>Learning</Text>
@@ -66,10 +72,7 @@ export default function CareerScreen() {
           <MilestoneLink scope={{ kind: "career" }} owner="Career portfolio" />
         </View>
         <View style={styles.section}>
-          <View style={styles.row}>
-            <SectionLabel>Career objectives</SectionLabel>
-            <PrimaryButton label="Add objective" onPress={() => setEditor({ type: "objective" })} />
-          </View>
+          <SectionLabel>Career objectives</SectionLabel>
           {!objectives.length ? <Text style={styles.detail}>Start with a career objective, then add a target role or annual salary goal.</Text> : null}
           {objectives.map((objective) => (
             <View key={objective.id} style={styles.card}>
@@ -87,10 +90,9 @@ export default function CareerScreen() {
         <View style={styles.section}>
           <View style={styles.row}>
             <SectionLabel>Certifications</SectionLabel>
-            <PrimaryButton label="Add certification" onPress={() => setEditor({ type: "certification" })} />
+            <ActionChip label="Add certification" onPress={() => setEditor({ type: "certification" })} />
           </View>
           {!certifications.length ? <Text style={styles.detail}>Track a certification from your first study session through exam day.</Text> : null}
-          {nextExam ? <Text style={styles.callout}>Next exam · {dateLabel(nextExam)}</Text> : null}
           {certifications.map((certification) => {
             const task = certification.studyTaskId ? tasks.get(certification.studyTaskId) : undefined;
             return (
@@ -132,9 +134,9 @@ export default function CareerScreen() {
             );
           })}
         </View>
-      </ScrollView>
+      </LifeToolPage>
       {editor ? <CareerEditor editor={editor} onClose={() => setEditor(null)} dispatch={dispatch} /> : null}
-    </SafeAreaView>
+    </>
   );
 }
 
@@ -234,8 +236,6 @@ function CareerField({ label, value, onChange, placeholder, maxLength = 160, inp
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  content: { alignSelf: "center", width: "100%", maxWidth: 720, padding: 24, paddingBottom: 48 },
   section: { marginTop: 24, gap: 12 },
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   card: { gap: 10, padding: 16, borderRadius: 14, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 },
@@ -244,7 +244,6 @@ const styles = StyleSheet.create({
   detail: { color: colors.mutedForeground, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
   value: { color: colors.foreground, fontFamily: fonts.medium, fontSize: 14, lineHeight: 20 },
   status: { color: colors.accent, fontFamily: fonts.medium, fontSize: 13, backgroundColor: colors.secondary, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 5 },
-  callout: { color: colors.primary, fontFamily: fonts.medium, fontSize: 14 },
   study: { alignItems: "flex-start", borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10, gap: 6 },
   plan: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
   link: { color: colors.primary, fontFamily: fonts.medium, fontSize: 13 },

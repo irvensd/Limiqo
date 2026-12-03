@@ -9,7 +9,8 @@ import CaptureIdeaModal from "@/components/CaptureIdeaModal";
 import PrimaryButton from "@/components/PrimaryButton";
 import ScreenHead from "@/components/ScreenHead";
 import { Subtitle, Title } from "@/components/Type";
-import { colors, floatingTab, fonts } from "@/constants/theme";
+import useFloatingTabMetrics from "@/components/useFloatingTabMetrics";
+import { colors, fonts } from "@/constants/theme";
 import type { Idea } from "@/lib/data";
 import { daysRemaining, formatShortDate, pad } from "@/lib/helpers";
 import { useStore } from "@/lib/store";
@@ -23,6 +24,7 @@ function matches(idea: Idea, tab: (typeof tabs)[number]) {
 }
 
 export default function IdeasScreen() {
+  const { clearance } = useFloatingTabMetrics();
   const { state, dispatch, now } = useStore();
   const { openIdea, say } = useUI();
   const { area: requestedArea } = useLocalSearchParams<{ area?: string }>();
@@ -53,7 +55,7 @@ export default function IdeasScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: clearance }]}>
         <ScreenHead kicker="Capture" parent={{ pathname: "/(tabs)/capture", params: area ? { area } : undefined }} />
         <Title>{area ? `Idea Quarantine · ${area}` : "Idea Quarantine"}</Title>
         <Subtitle>Good ideas do not have to become commitments.</Subtitle>
@@ -179,7 +181,7 @@ export default function IdeasScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: floatingTab.clearance },
+  content: { paddingHorizontal: 24, paddingTop: 20 },
   tabs: {
     marginTop: 28,
     borderBottomWidth: StyleSheet.hairlineWidth,

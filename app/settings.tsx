@@ -25,12 +25,13 @@ export default function SettingsScreen() {
 
   async function saveName() {
     const next = name.trim();
-    nameRef.current?.blur();
-    Keyboard.dismiss();
     if (!next) {
       setNeedName(true);
+      nameRef.current?.focus();
       return;
     }
+    nameRef.current?.blur();
+    Keyboard.dismiss();
     setNeedName(false);
     setName(next);
     if (await dispatch({ type: "set-name", name: next })) say("Saved.");
@@ -71,11 +72,11 @@ export default function SettingsScreen() {
             blurOnSubmit
             onSubmitEditing={saveName}
           />
-          <Pressable onPress={saveName} style={styles.save}>
+          <Pressable accessibilityRole="button" onPress={saveName} style={styles.save}>
             <Text style={styles.saveText}>Save</Text>
           </Pressable>
         </View>
-        {needName ? <Text style={styles.nameHint}>Name it first.</Text> : null}
+        {needName ? <Text accessibilityRole="alert" style={styles.nameHint}>Enter your name before saving.</Text> : null}
 
         <View style={styles.rule} />
         <Text style={styles.blockTitle}>On this device</Text>
@@ -123,9 +124,11 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     fontFamily: fonts.regular,
   },
-  row: { flexDirection: "row", gap: 10 },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   input: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 120,
+    minHeight: 44,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.input,
@@ -136,6 +139,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
   },
   save: {
+    minHeight: 44,
     backgroundColor: colors.primary,
     borderRadius: 10,
     paddingHorizontal: 16,

@@ -93,7 +93,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setState(saved?.state ?? createSeed());
         setReady(true);
       } catch {
-        if (!cancelled) setStartupError("Limiqo couldn’t open this device’s planner. Try opening it again.");
+        if (!cancelled) setStartupError("Limiqo couldn’t open this device’s planner. Tap Try again to reopen your saved lists.");
       }
     });
     queue.current = load;
@@ -131,8 +131,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const conflict = error instanceof PlannerConflict;
         setReloadRequired(conflict);
         setWriteError(conflict
-          ? "The planner changed elsewhere. Reload your saved lists."
-          : "This change couldn’t be saved. Your previous lists are still available.");
+          ? "The planner changed elsewhere. Tap Reload planner, then try the change again."
+          : "This change couldn’t be saved. Try the action again. Your saved lists are still available.");
         return false;
       }
     });

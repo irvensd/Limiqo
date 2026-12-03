@@ -27,7 +27,7 @@ export default function ConfirmSheet({
     <FormModal open={open} title={kicker} heading={heading} onClose={onClose}>
       <Text style={styles.body}>{body}</Text>
       <View style={styles.actions}>
-        <Pressable onPress={onClose} style={styles.cancel} hitSlop={8}>
+        <Pressable accessibilityRole="button" onPress={onClose} style={styles.cancel}>
           <Text style={styles.cancelText}>Not yet</Text>
         </Pressable>
         <Pressable
@@ -63,12 +63,15 @@ const styles = StyleSheet.create({
   },
   actions: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "flex-end",
     alignItems: "center",
     gap: 12,
     marginTop: 24,
   },
   cancel: {
+    minHeight: 44,
+    justifyContent: "center",
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
@@ -78,6 +81,9 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
   },
   confirm: {
+    minHeight: 44,
+    maxWidth: "100%",
+    justifyContent: "center",
     backgroundColor: colors.primary,
     borderRadius: 10,
     paddingHorizontal: 16,

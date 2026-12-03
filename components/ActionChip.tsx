@@ -32,6 +32,7 @@ const styles = StyleSheet.create({
   chip: {
     minHeight: 44,
     minWidth: 96,
+    maxWidth: "100%",
     paddingHorizontal: 16,
     borderRadius: 10,
     backgroundColor: colors.secondary,
@@ -47,6 +48,7 @@ const styles = StyleSheet.create({
   label: {
     color: colors.foreground,
     fontSize: 13,
+    textAlign: "center",
     fontFamily: fonts.medium,
   },
   primaryLabel: {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, StyleSheet, Text, TextInput } from "react-native";
 import ConfirmSheet from "@/components/ConfirmSheet";
 import FormModal from "@/components/FormModal";
@@ -15,6 +15,7 @@ import { useUI } from "@/lib/ui";
 export default function QuickCaptureSheet({ task, onClose }: { task?: Task; onClose: () => void }) {
   const { dispatch } = useStore();
   const { say } = useUI();
+  const titleInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [title, setTitle] = useState(task?.title ?? "");
   const [missingTitle, setMissingTitle] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -23,8 +24,9 @@ export default function QuickCaptureSheet({ task, onClose }: { task?: Task; onCl
 
   if (!task) {
     return (
-      <FormModal open title="Capture" heading="Quick capture" onClose={onClose}>
-        <QuickCaptureForm onClose={onClose} />
+      <FormModal open title="Capture" heading="Quick capture" onClose={onClose}
+        onShow={() => titleInput.current?.focus()}>
+        <QuickCaptureForm titleInputRef={titleInput} onClose={onClose} />
       </FormModal>
     );
   }

@@ -124,7 +124,7 @@ function FinanceWorkspace({ today }: { today: string }) {
       if (next === snapshot.ledger) return;
       const persisted = await vault.save(snapshot.revision, next).catch((error: unknown) => {
         if (error instanceof FinanceConflict) throw error;
-        throw new Error("Finance couldn’t save this change. Your previous entries are still saved.");
+        throw new Error("Finance couldn’t save this change. Try the action again. Your previous entries are still saved.");
       });
       if (context === generation.current) setSession({ vault, snapshot: persisted });
     } finally {
@@ -192,7 +192,7 @@ function FinanceWorkspace({ today }: { today: string }) {
             {mode === "checking" ? <Text style={styles.detail}>Opening Finance…</Text> : null}
             {mode === "error" ? (
               <>
-                <Text accessibilityRole="alert" style={styles.detail}>Finance couldn’t open the encrypted ledger on this device.</Text>
+                <Text accessibilityRole="alert" style={styles.detail}>Finance couldn’t open the encrypted ledger. Tap Try again to reopen it.</Text>
                 <PrimaryButton label="Try again" showPlus={false} onPress={() => setAttempt(attempt + 1)} />
               </>
             ) : null}

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import {
+  Dimensions,
   Keyboard,
   Modal,
   Platform,
@@ -8,13 +9,14 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
+  type KeyboardMetrics,
 } from "react-native";
 import { useSegments } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import StorageNotice from "@/components/StorageNotice";
-import { colors, floatingTab, fonts } from "@/constants/theme";
+import useFloatingTabMetrics from "@/components/useFloatingTabMetrics";
+import { colors, fonts } from "@/constants/theme";
 
 export default function FormModal({
   open,
@@ -22,45 +24,51 @@ export default function FormModal({
   heading,
   children,
   onClose,
+  onShow,
 }: {
   open: boolean;
   title: string;
   heading: string;
   children: ReactNode;
   onClose: () => void;
+  onShow?: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { dock: tabDock } = useFloatingTabMetrics();
   const segments = useSegments();
-  const [keyboard, setKeyboard] = useState(0);
+  const [keyboard, setKeyboard] = useState<KeyboardMetrics | null>();
 
   useEffect(() => {
-    if (!open) {
-      setKeyboard(0);
+    if (!open || Platform.OS === "web") {
+      setKeyboard(undefined);
       return;
     }
-    const show = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
-      (event) => setKeyboard(event.endCoordinates.height),
-    );
-    const hide = Keyboard.addListener(
-      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
-      () => setKeyboard(0),
-    );
+    setKeyboard(Keyboard.metrics());
+
+    const ios = Platform.OS === "ios";
+    const update = (event: Parameters<typeof Keyboard.scheduleLayoutAnimation>[0]) => {
+      if (ios) Keyboard.scheduleLayoutAnimation(event);
+      setKeyboard(event.endCoordinates);
+    };
+    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", update);
+    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", (event) => {
+      if (ios) Keyboard.scheduleLayoutAnimation(event);
+      setKeyboard(undefined);
+    });
+    const change = ios ? Keyboard.addListener("keyboardWillChangeFrame", update) : undefined;
     return () => {
       show.remove();
       hide.remove();
+      change?.remove();
     };
   }, [open]);
 
-  const onTabs = segments[0] === "(tabs)" && keyboard === 0;
-  const dock = keyboard > 0
-    ? keyboard
-    : onTabs
-      ? Math.max(insets.bottom, 12) + floatingTab.bottomGap + floatingTab.height + 8
-      : 0;
-  const rest = keyboard > 0 ? 12 : onTabs ? 20 : Math.max(insets.bottom, 16);
-  const maxHeight = Math.max(240, height - dock - 20);
+  // Android resizes the window for the keyboard. iOS reports the keyboard's position in screen coordinates.
+  const keyboardInset = Platform.OS === "ios" && keyboard && keyboard.screenY > 0
+    ? Math.max(0, Dimensions.get("screen").height - keyboard.screenY) : 0;
+  const onTabs = segments[0] === "(tabs)" && !keyboard;
+  const dock = onTabs ? tabDock + 8 : keyboardInset;
+  const rest = keyboard ? 12 : onTabs ? 20 : Math.max(insets.bottom, 16);
 
   return (
     <Modal
@@ -68,28 +76,25 @@ export default function FormModal({
       transparent
       animationType="fade"
       onRequestClose={onClose}
+      onShow={onShow}
       statusBarTranslucent
     >
-      <View style={[styles.frame, { paddingBottom: dock }]}>
-        <View style={styles.overlay}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-          <View style={[styles.sheet, { maxHeight, paddingBottom: rest }]}>
-            <View style={styles.head}>
-              <Text style={styles.kicker}>{title}</Text>
-              <Text style={styles.heading}>{heading}</Text>
-            </View>
-            <ScrollView
-              style={styles.body}
-              contentContainerStyle={styles.bodyContent}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              showsVerticalScrollIndicator={false}
-              bounces={false}
-            >
-              {children}
-              <StorageNotice />
-            </ScrollView>
-          </View>
+      <View style={[styles.overlay, { paddingTop: Math.max(insets.top, 12) + 8, paddingBottom: dock }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
+        <View style={[styles.sheet, { paddingBottom: rest }]}>
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={styles.bodyContent}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
+            bounces={false}
+          >
+            <Text style={styles.kicker}>{title}</Text>
+            <Text accessibilityRole="header" style={styles.heading}>{heading}</Text>
+            {children}
+            <StorageNotice />
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -97,9 +102,6 @@ export default function FormModal({
 }
 
 const styles = StyleSheet.create({
-  frame: {
-    flex: 1,
-  },
   overlay: {
     flex: 1,
     justifyContent: "flex-end",
@@ -112,17 +114,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     paddingHorizontal: 24,
-    paddingTop: 24,
-  },
-  head: {
-    flexShrink: 0,
+    flexShrink: 1,
   },
   body: {
     flexGrow: 0,
     flexShrink: 1,
   },
   bodyContent: {
-    paddingTop: 4,
+    paddingTop: 24,
   },
   kicker: {
     color: colors.mutedForeground,

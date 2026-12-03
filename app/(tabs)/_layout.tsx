@@ -1,14 +1,13 @@
 import { ListChecks, ClipboardText, PlusCircle, SquaresFour, SunDim } from "phosphor-react-native";
 import { Redirect, Tabs } from "expo-router";
-import { Platform } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Platform, StyleSheet, Text } from "react-native";
+import useFloatingTabMetrics from "@/components/useFloatingTabMetrics";
 import { colors, floatingTab, fonts } from "@/constants/theme";
 import { useStore } from "@/lib/store";
 
 export default function TabLayout() {
-  const insets = useSafeAreaInsets();
+  const { bottom, height } = useFloatingTabMetrics();
   const { state } = useStore();
-  const bottom = Math.max(insets.bottom, 12) + floatingTab.bottomGap;
 
   if (!state.user.onboarded) return <Redirect href="/" />;
 
@@ -22,9 +21,9 @@ export default function TabLayout() {
         tabBarStyle: {
           position: "absolute",
           bottom,
-          height: floatingTab.height,
+          height,
           marginHorizontal: floatingTab.sideInset,
-          borderRadius: floatingTab.height / 2,
+          borderRadius: height / 2,
           backgroundColor: colors.sidebar,
           borderTopWidth: 0,
           borderWidth: 1,
@@ -41,11 +40,9 @@ export default function TabLayout() {
             default: {},
           }),
         },
-        tabBarLabelStyle: {
-          fontFamily: fonts.medium,
-          fontSize: 10,
-          letterSpacing: 0.2,
-        },
+        tabBarLabel: ({ children, color }) => (
+          <Text maxFontSizeMultiplier={1.35} numberOfLines={1} style={[styles.label, { color }]}>{children}</Text>
+        ),
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
@@ -97,3 +94,7 @@ export default function TabLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  label: { fontFamily: fonts.medium, fontSize: 10, letterSpacing: 0.2, textAlign: "center" },
+});

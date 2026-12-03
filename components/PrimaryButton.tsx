@@ -25,6 +25,8 @@ export default function PrimaryButton({
 const styles = StyleSheet.create({
   button: {
     alignSelf: "flex-start",
+    minHeight: 44,
+    maxWidth: "100%",
     backgroundColor: colors.primary,
     borderRadius: 10,
     paddingHorizontal: 16,
@@ -37,6 +39,7 @@ const styles = StyleSheet.create({
     opacity: 0.88,
   },
   label: {
+    flexShrink: 1,
     color: colors.primaryForeground,
     fontFamily: fonts.medium,
     fontSize: 14,

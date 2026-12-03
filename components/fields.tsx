@@ -46,7 +46,7 @@ export function SheetActions({
   const [busy, setBusy] = useState(false);
   return (
     <View style={styles.row}>
-      <Pressable onPress={onCancel}>
+      <Pressable accessibilityRole="button" onPress={onCancel} style={styles.cancelTarget}>
         <Text style={styles.cancel}>Cancel</Text>
       </Pressable>
       <Pressable accessibilityRole="button" disabled={busy} onPress={async () => {
@@ -66,6 +66,7 @@ export function SheetActions({
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
+    flexWrap: "wrap",
     justifyContent: "flex-end",
     alignItems: "center",
     gap: 16,
@@ -76,7 +77,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: fonts.regular,
   },
+  cancelTarget: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
   submit: {
+    minHeight: 44,
+    maxWidth: "100%",
+    justifyContent: "center",
     backgroundColor: colors.primary,
     borderRadius: 10,
     paddingHorizontal: 16,
@@ -86,5 +91,6 @@ const styles = StyleSheet.create({
     color: colors.primaryForeground,
     fontFamily: fonts.medium,
     fontSize: 14,
+    textAlign: "center",
   },
 });

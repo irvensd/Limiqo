@@ -14,7 +14,8 @@ import TodaySlotSheet from "@/components/TodaySlotSheet";
 import TodayTask from "@/components/TodayTask";
 import TaskTimingSummary from "@/components/TaskTimingSummary";
 import { SectionLabel, Subtitle, Title } from "@/components/Type";
-import { colors, floatingTab, fonts } from "@/constants/theme";
+import useFloatingTabMetrics from "@/components/useFloatingTabMetrics";
+import { colors, fonts } from "@/constants/theme";
 import type { Task } from "@/lib/data";
 import { buildDailyPlan } from "@/lib/daily-planning";
 import { completeTaskHaptic, undoTaskHaptic } from "@/lib/haptics";
@@ -25,6 +26,7 @@ import { useUI } from "@/lib/ui";
 import { taskReminders } from "@/lib/task-automation";
 
 export default function TodayScreen() {
+  const { clearance } = useFloatingTabMetrics();
   const router = useRouter();
   const { state, dispatch, now } = useStore();
   const { say } = useUI();
@@ -104,7 +106,7 @@ export default function TodayScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: clearance }]}>
         <ScreenHead kicker="Limiqo" />
         <Title>Today</Title>
         <Subtitle>{formatLongDate(now)}</Subtitle>
@@ -261,7 +263,7 @@ export default function TodayScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { alignSelf: "center", width: "100%", maxWidth: 720, paddingHorizontal: 24, paddingTop: 20, paddingBottom: floatingTab.clearance },
+  content: { alignSelf: "center", width: "100%", maxWidth: 720, paddingHorizontal: 24, paddingTop: 20 },
   planCard: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 14, borderRadius: 20, marginTop: 20, marginBottom: 22, gap: 10 },
   planHeader: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 },
   priorityHeading: { color: colors.foreground, fontFamily: fonts.semibold, fontSize: 19 },

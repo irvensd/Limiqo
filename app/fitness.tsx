@@ -3,10 +3,9 @@ import { Link, Redirect } from "expo-router";
 import { PencilSimple } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
-import CommandPage from "@/components/CommandPage";
+import LifeToolPage from "@/components/LifeToolPage";
 import FilterChoices from "@/components/FilterChoices";
 import FitnessEditor, { type FitnessEdit } from "@/components/fitness/FitnessEditor";
-import PrimaryButton from "@/components/PrimaryButton";
 import ProgressBar from "@/components/ProgressBar";
 import ScheduleTaskSheet from "@/components/ScheduleTaskSheet";
 import { SectionLabel } from "@/components/Type";
@@ -45,6 +44,14 @@ export default function FitnessScreen() {
       ? [{ task, routine, scheduledFor: task.scheduledFor }] : [];
   }).sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor));
 
+  const nextWorkout = schedules.find(({ scheduledFor }) => new Date(scheduledFor) >= now);
+  const workout = nextWorkout ?? schedules.at(-1);
+  const action = view === "history"
+    ? { label: "Log workout", onPress: () => setEditor({ type: "workout" }) }
+    : view === "weight"
+      ? { label: "Log body weight", onPress: () => setEditor({ type: "weight" }) }
+      : { label: "Add routine", onPress: () => setEditor({ type: "routine" }) };
+
   function schedule(routine: Routine) {
     const area = state.areas.find((name) => name.toLowerCase() === "fitness") ?? "Fitness";
     setBooking({ routine, task: { id: uid("t"), title: "Workout · " + routine.name, area, estimateMinutes: routine.plannedMinutes,
@@ -53,12 +60,19 @@ export default function FitnessScreen() {
 
   return (
     <>
-      <CommandPage title="Fitness" kicker="Life" parent="/(tabs)/life">
+      <LifeToolPage title="Fitness" action={action} attention={workout ? {
+        title: nextWorkout ? "Next workout" : "Workout to log",
+        detail: workout.routine.name + " · " + dayLabel(workout.scheduledFor.slice(0, 10)) + " at " + formatScheduleTime(workout.scheduledFor),
+        link: { label: "View scheduled workout", href: { pathname: "/(tabs)/plan/calendar",
+          params: { day: workout.scheduledFor.slice(0, 10), area: workout.task.area } } },
+      } : {
+        title: "Next workout",
+        detail: fitness.routines.length ? "Schedule a routine to see your next workout here." : "Add a routine to plan your first workout.",
+      }}>
         <View style={styles.list}>
           <FilterChoices label="Fitness sections" choices={views} value={view} onChange={setView} />
           {view === "routines" ? (
             <>
-              <PrimaryButton label="Add routine" onPress={() => setEditor({ type: "routine" })} />
               {!fitness.routines.length ? <Text style={styles.detail}>Add a routine with the exercises you want to repeat, then schedule or log a workout.</Text> : null}
               {schedules.length ? (
                 <View style={styles.list}>
@@ -104,7 +118,6 @@ export default function FitnessScreen() {
             </>
           ) : view === "history" ? (
             <>
-              <PrimaryButton label="Log workout" onPress={() => setEditor({ type: "workout" })} />
               <SectionLabel>Recent workouts</SectionLabel>
               {!fitness.workouts.length ? <Text style={styles.detail}>Your logged workouts will appear here.</Text> : null}
               {[...fitness.workouts].reverse().sort((a, b) => b.date.localeCompare(a.date)).map((workout) => (
@@ -120,7 +133,6 @@ export default function FitnessScreen() {
             </>
           ) : (
             <>
-              <PrimaryButton label="Log body weight" onPress={() => setEditor({ type: "weight" })} />
               <SectionLabel>Body-weight history</SectionLabel>
               {!fitness.weighIns.length ? <Text style={styles.detail}>Log a weigh-in to start your history.</Text> : null}
               {[...fitness.weighIns].reverse().sort((a, b) => b.date.localeCompare(a.date)).map((weighIn) => (
@@ -135,7 +147,7 @@ export default function FitnessScreen() {
             </>
           )}
         </View>
-      </CommandPage>
+      </LifeToolPage>
       {editor ? <FitnessEditor editor={editor} today={today} onClose={() => setEditor(null)} onSave={() => {
         if (editor.type === "workout") setView("history");
         setEditor(null);

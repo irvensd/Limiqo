@@ -3,9 +3,8 @@ import { Link, Redirect } from "expo-router";
 import { PencilSimple } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
-import CommandPage from "@/components/CommandPage";
+import LifeToolPage from "@/components/LifeToolPage";
 import FilterChoices from "@/components/FilterChoices";
-import PrimaryButton from "@/components/PrimaryButton";
 import ScheduleTaskSheet from "@/components/ScheduleTaskSheet";
 import TaskTimingSummary from "@/components/TaskTimingSummary";
 import { SectionLabel } from "@/components/Type";
@@ -43,14 +42,22 @@ export default function PersonalScreen() {
   const completed = records.filter(({ task }) => task.done).sort((a, b) =>
     (b.task.completedAt ?? "").localeCompare(a.task.completedAt ?? ""));
 
+  const next = open[0]?.task;
+  const nextDay = next && calendarDay(next);
   return (
     <>
-      <CommandPage title="Personal" kicker="Life" parent="/(tabs)/life">
+      <LifeToolPage title="Personal"
+        action={view === "items" ? { label: "Add item", onPress: () => setEditor({ type: "item" }) }
+          : { label: "Add note", onPress: () => setEditor({ type: "note" }) }}
+        attention={{
+          title: nextDay && nextDay < localDateKey(now) ? "Overdue item" : "Next personal item",
+          detail: next ? [next.title, nextDay && formatCalendarDay(nextDay, { month: "short", day: "numeric" }),
+            next.scheduledFor && formatScheduleTime(next.scheduledFor)].filter(Boolean).join(" · ") : "No open personal items.",
+        }}>
         <View style={styles.list}>
           <FilterChoices label="Personal sections" choices={views} value={view} onChange={setView} />
           {view === "items" ? (
             <>
-              <PrimaryButton label="Add item" onPress={() => setEditor({ type: "item" })} />
               {records.length === 0 ? (
                 <Text style={styles.detail}>Add appointments, important dates, follow-ups, responsibilities, and routines.</Text>
               ) : null}
@@ -100,7 +107,6 @@ export default function PersonalScreen() {
             </>
           ) : (
             <>
-              <PrimaryButton label="Add note" onPress={() => setEditor({ type: "note" })} />
               {state.personal.notes.length === 0 ? <Text style={styles.detail}>Keep notes you want to refer back to here.</Text> : null}
               {[...state.personal.notes].reverse().map((note) => (
                 <View key={note.id} style={styles.card}>
@@ -111,7 +117,7 @@ export default function PersonalScreen() {
             </>
           )}
         </View>
-      </CommandPage>
+      </LifeToolPage>
       {editor?.type === "item" ? <PersonalItemEditor item={editor.item} task={editor.task} onClose={() => setEditor(null)} /> : null}
       {editor?.type === "note" ? <PersonalNoteEditor note={editor.note} onClose={() => setEditor(null)} /> : null}
       {scheduling ? (

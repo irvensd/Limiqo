@@ -4,12 +4,11 @@ import { ArrowUpRight, PencilSimple } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
 import CaptureIdeaModal from "@/components/CaptureIdeaModal";
-import CommandPage from "@/components/CommandPage";
+import LifeToolPage from "@/components/LifeToolPage";
 import FilterChoices from "@/components/FilterChoices";
 import FormModal from "@/components/FormModal";
 import LinkChoices from "@/components/LinkChoices";
 import MilestoneLink from "@/components/MilestoneLink";
-import PrimaryButton from "@/components/PrimaryButton";
 import QuickCaptureSheet from "@/components/QuickCaptureSheet";
 import { SectionLabel } from "@/components/Type";
 import { fieldStyles, SheetActions } from "@/components/fields";
@@ -48,20 +47,15 @@ export default function PortfolioScreen() {
 
   return (
     <>
-      <CommandPage title="Business portfolio" kicker="Life" parent="/(tabs)/life">
+      <LifeToolPage title="Business portfolio"
+        action={{ label: "Add venture or product", onPress: () => setEditor("new") }}
+        attention={{ title: weeklyOver || commitmentsOver ? "Over portfolio capacity" : "Portfolio capacity",
+          detail: `${duration(usage.weeklyMinutes)}${limits.weeklyMinutes === null ? "" : " of " + duration(limits.weeklyMinutes)} reserved per week` }}>
         <View style={styles.list}>
-          <View style={styles.card}>
-            <View style={[styles.row, styles.wrap]}>
-              <SectionLabel>Portfolio capacity</SectionLabel>
-              <ActionChip label="Set limits" onPress={() => setLimitsOpen(true)} />
-            </View>
-            <Text style={styles.value}>{duration(usage.weeklyMinutes)}{limits.weeklyMinutes === null ? "" : " of " + duration(limits.weeklyMinutes)} reserved per week</Text>
-            <Text style={styles.detail}>{usage.commitments}{limits.commitments === null ? "" : " of " + limits.commitments} concurrent commitments</Text>
-            {weeklyOver || commitmentsOver ? <Text accessibilityRole="alert" style={styles.warning}>Portfolio is over capacity. Pause a commitment or reduce its time allocation to make room.</Text> : null}
-            <Text style={styles.detail}>Active and Maintenance entries count toward these limits.</Text>
-          </View>
+          <Text style={styles.detail}>{usage.commitments}{limits.commitments === null ? "" : " of " + limits.commitments} concurrent commitments</Text>
+          {weeklyOver || commitmentsOver ? <Text accessibilityRole="alert" style={styles.warning}>Pause a commitment or reduce its time allocation to make room.</Text> : null}
           <View style={styles.actions}>
-            <PrimaryButton label="Add venture or product" onPress={() => setEditor("new")} />
+            <ActionChip label="Set limits" onPress={() => setLimitsOpen(true)} />
             <ActionChip label="Quarantine an idea" onPress={() => setIdeaDraft({ title: "", description: "" })} />
             {area ? (
               <Link href={{ pathname: "/(tabs)/capture/ideas", params: { area } }} asChild>
@@ -112,7 +106,7 @@ export default function PortfolioScreen() {
             );
           })}
         </View>
-      </CommandPage>
+      </LifeToolPage>
       {editor ? <PortfolioEditor entry={editor === "new" ? undefined : editor} onClose={() => setEditor(null)}
         onQuarantine={(draft) => { setEditor(null); setIdeaDraft(draft); }} /> : null}
       {limitsOpen ? <LimitEditor onClose={() => setLimitsOpen(false)} /> : null}

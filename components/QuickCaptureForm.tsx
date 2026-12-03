@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentRef, type RefObject } from "react";
+import { useFocusEffect } from "expo-router";
 import { CalendarBlank, CaretDown, Check, Lightbulb, ListChecks, SquaresFour } from "phosphor-react-native";
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import FilterChoices from "@/components/FilterChoices";
-import { fieldStyles, SheetActions } from "@/components/fields";
+import { fieldStyles } from "@/components/fields";
 import PrimaryButton from "@/components/PrimaryButton";
 import { SwapTodayChoices } from "@/components/SwapTodaySheet";
 import TaskTimingFields, { useTaskTiming } from "@/components/TaskTimingFields";
@@ -16,11 +17,11 @@ const kinds = [{ value: "task", title: "Task" }, { value: "idea", title: "Idea" 
 
 export default function QuickCaptureForm({
   defaultArea,
-  variant = "sheet",
+  titleInputRef,
   onClose,
 }: {
   defaultArea?: string;
-  variant?: "page" | "sheet";
+  titleInputRef?: RefObject<ComponentRef<typeof TextInput> | null>;
   onClose?: () => void;
 }) {
   const { state, dispatch } = useStore();
@@ -41,7 +42,15 @@ export default function QuickCaptureForm({
   const saveLabel = isTask ? "Save task" : "Save idea";
   const savedTask = state.tasks.find((task) => task.id === savedTaskId && !task.done);
   const full = todayIsFull(state.tasks);
-  const composer = variant === "page";
+  const localTitleInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const titleInput = titleInputRef ?? localTitleInput;
+
+  // The sheet focuses after its opening animation. The tab also refocuses when revisited.
+  useFocusEffect(useCallback(() => {
+    if (titleInputRef) return;
+    const frame = requestAnimationFrame(() => titleInput.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [titleInput, titleInputRef]));
 
   useEffect(() => {
     if (!savedTask?.today) return;
@@ -77,10 +86,14 @@ export default function QuickCaptureForm({
     const value = title.trim();
     if (!value) {
       setMissingTitle(true);
+      titleInput.current?.focus();
       return;
     }
     const taskTiming = isTask ? timing.read() : null;
-    if (isTask && !taskTiming) return;
+    if (isTask && !taskTiming) {
+      setShowTiming(true);
+      return;
+    }
 
     saving.current = true;
     try {
@@ -91,14 +104,13 @@ export default function QuickCaptureForm({
       if (!saved) return;
       setTitle((current) => current === title ? "" : current);
       setShowWorkspaces(false);
+      Keyboard.dismiss();
       if (taskId) {
-        Keyboard.dismiss();
         timing.reset();
         setShowTiming(false);
         setChoosingSwap(false);
         setSavedTaskId(taskId);
       } else {
-        if (composer) Keyboard.dismiss();
         say("Idea saved to Idea Quarantine.");
         onClose?.();
       }
@@ -110,16 +122,18 @@ export default function QuickCaptureForm({
   function changeKind(value: (typeof kinds)[number]["value"]) {
     clearSavedTask();
     setKind(value);
+    titleInput.current?.focus();
   }
 
-  function openTiming() {
+  function toggleTiming() {
     clearSavedTask();
     setShowWorkspaces(false);
-    setShowTiming(true);
+    setShowTiming((open) => !open);
   }
 
-  const titleInput = (
+  const titleField = (
     <TextInput
+      ref={titleInput}
       accessibilityLabel={inputLabel}
       value={title}
       onChangeText={(value) => {
@@ -129,13 +143,13 @@ export default function QuickCaptureForm({
       }}
       placeholder={isTask ? "What needs doing?" : "What came to mind?"}
       placeholderTextColor={colors.mutedForeground}
-      style={composer ? styles.composerInput : fieldStyles.input}
+      style={styles.composerInput}
       returnKeyType="done"
       onSubmitEditing={save}
     />
   );
   const titleError = missingTitle
-    ? <Text accessibilityRole="alert" style={fieldStyles.hint}>Enter a title first.</Text>
+    ? <Text accessibilityRole="alert" style={fieldStyles.hint}>{isTask ? "Enter a task title before saving." : "Enter an idea title before saving."}</Text>
     : null;
   const destination = isTask ? "Save to Up next." : ideaQuarantineHint(state.user.quarantineDays);
 
@@ -173,7 +187,7 @@ export default function QuickCaptureForm({
           )}
         </View>
       ) : null}
-      {composer ? (
+      {onClose && savedTask ? null : (
         <>
           <View accessibilityLabel="Capture type" style={styles.kindSwitch}>
             {kinds.map(({ value, title: label }) => {
@@ -192,9 +206,17 @@ export default function QuickCaptureForm({
             })}
           </View>
           <View style={styles.composer}>
-            {titleInput}
+            {titleField}
             {titleError}
-            {isTask && showTiming ? <TaskTimingFields {...timing.fields} /> : null}
+            {isTask ? (
+              <>
+                <Pressable accessibilityRole="button" aria-expanded={showTiming} onPress={toggleTiming} style={styles.timing}>
+                  <CalendarBlank size={16} color={colors.primary} />
+                  <Text style={styles.addTiming}>{showTiming ? "Hide timing" : "Add due date or estimate"}</Text>
+                </Pressable>
+                {showTiming ? <TaskTimingFields {...timing.fields} /> : null}
+              </>
+            ) : null}
             <View style={styles.toolbar}>
               <Pressable
                 accessibilityRole="button" accessibilityLabel={`Workspace: ${area}`}
@@ -216,37 +238,22 @@ export default function QuickCaptureForm({
               <View style={styles.workspacePicker}>
                 <Text style={styles.optionLabel}>Choose a workspace</Text>
                 <FilterChoices choices={state.areas.map((name) => ({ value: name, title: name }))}
-                  value={area} onChange={(value) => { setArea(value); setShowWorkspaces(false); }} label="Workspace" />
+                  value={area} onChange={(value) => {
+                    setArea(value);
+                    setShowWorkspaces(false);
+                    titleInput.current?.focus();
+                  }} label="Workspace" />
               </View>
             ) : null}
           </View>
           <View style={styles.meta}>
-            <Text style={fieldStyles.hint}>{destination}</Text>
-            {isTask && !showTiming ? (
-              <Pressable accessibilityRole="button" onPress={openTiming} style={styles.timing}>
-                <CalendarBlank size={16} color={colors.primary} />
-                <Text style={styles.addTiming}>Add due date or estimate</Text>
+            <Text style={[fieldStyles.hint, styles.destination]}>{destination}</Text>
+            {onClose ? (
+              <Pressable accessibilityRole="button" onPress={onClose} style={styles.keepTask}>
+                <Text style={styles.savedNote}>Cancel</Text>
               </Pressable>
             ) : null}
           </View>
-        </>
-      ) : savedTask ? null : (
-        <>
-          <FilterChoices choices={kinds} value={kind} onChange={changeKind} label="Capture type" />
-          <View>
-            <Text style={fieldStyles.label}>{inputLabel}</Text>
-            {titleInput}
-            {titleError}
-          </View>
-          {isTask ? (
-            showTiming ? <TaskTimingFields {...timing.fields} /> : (
-              <Pressable accessibilityRole="button" style={styles.keepTask} onPress={openTiming}>
-                <Text style={styles.addTiming}>Add due date or estimate</Text>
-              </Pressable>
-            )
-          ) : null}
-          <Text style={fieldStyles.hint}>{destination}</Text>
-          {onClose ? <SheetActions confirmLabel={saveLabel} onCancel={onClose} onConfirm={save} /> : null}
         </>
       )}
     </View>
@@ -267,10 +274,11 @@ const styles = StyleSheet.create({
   workspace: { minHeight: 44, flexShrink: 1, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 11, borderRadius: 22, backgroundColor: colors.secondary },
   workspaceLabel: { flexShrink: 1, color: colors.foreground, fontFamily: fonts.medium, fontSize: 13 },
   workspacePicker: { gap: 9, marginTop: 5, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  save: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 14, borderRadius: 22, backgroundColor: colors.primary },
-  saveLabel: { color: colors.primaryForeground, fontFamily: fonts.semibold, fontSize: 14 },
+  save: { minHeight: 44, maxWidth: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 14, borderRadius: 22, backgroundColor: colors.primary },
+  saveLabel: { flexShrink: 1, color: colors.primaryForeground, fontFamily: fonts.semibold, fontSize: 14 },
   meta: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", columnGap: 12, paddingHorizontal: 4 },
-  timing: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6 },
+  timing: { alignSelf: "flex-start", minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6 },
+  destination: { flexShrink: 1 },
   savedTask: {
     gap: 8,
     padding: 14,

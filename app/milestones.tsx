@@ -3,11 +3,10 @@ import { Link, Redirect, useLocalSearchParams, type Href } from "expo-router";
 import { PencilSimple } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
-import CommandPage from "@/components/CommandPage";
+import LifeToolPage from "@/components/LifeToolPage";
 import FilterChoices from "@/components/FilterChoices";
 import FormModal from "@/components/FormModal";
 import LinkChoices from "@/components/LinkChoices";
-import PrimaryButton from "@/components/PrimaryButton";
 import ProgressBar from "@/components/ProgressBar";
 import { SectionLabel } from "@/components/Type";
 import { fieldStyles, SheetActions } from "@/components/fields";
@@ -51,6 +50,7 @@ export default function MilestonesScreen() {
   const today = localDateKey(now);
   const milestones = scope ? state.milestones.filter((item) => sameMilestoneScope(item.scope, scope)) : state.milestones;
   const { overdue, upcoming, completed } = groupMilestones(milestones, tasks, today);
+  const nextMilestone = overdue[0] ?? upcoming[0];
   const groups = [
     { title: "Overdue", items: filter === "completed" ? [] : overdue },
     { title: "Due next", items: filter === "completed" ? [] : upcoming },
@@ -59,16 +59,17 @@ export default function MilestonesScreen() {
 
   return (
     <>
-      <CommandPage title="Milestones" kicker={scope ? scopeLabel(scope, owners) : "Life"} parent={parentLink(scope)}>
+      <LifeToolPage title="Milestones" kicker={scope ? scopeLabel(scope, owners) : "Life"} parent={parentLink(scope)}
+        action={{ label: "Add milestone", onPress: () => setEditor("new") }}
+        attention={{ title: overdue.length ? "Overdue milestone" : "Next milestone",
+          detail: nextMilestone ? nextMilestone.title + " · " + formatCalendarDay(nextMilestone.targetDate, { month: "short", day: "numeric", year: "numeric" })
+            : "No open milestones." }}>
         <View style={styles.list}>
-          <View style={styles.actions}>
-            <PrimaryButton label="Add milestone" onPress={() => setEditor("new")} />
-            {scope ? (
-              <Link href="/milestones" replace asChild>
-                <Pressable style={styles.linkButton}><Text style={styles.link}>All milestones</Text></Pressable>
-              </Link>
-            ) : null}
-          </View>
+          {scope ? (
+            <Link href="/milestones" replace asChild>
+              <Pressable style={styles.linkButton}><Text style={styles.link}>All milestones</Text></Pressable>
+            </Link>
+          ) : null}
           {milestones.length ? <FilterChoices label="Milestone status" choices={filters} value={filter} onChange={setFilter} /> : null}
           {groups.every(({ items }) => items.length === 0) ? (
             <Text style={styles.detail}>{milestones.length ? "No milestones match this view." : "Set a target date and link the tasks that move a milestone forward."}</Text>
@@ -110,7 +111,7 @@ export default function MilestonesScreen() {
             </View>
           ) : null)}
         </View>
-      </CommandPage>
+      </LifeToolPage>
       {editor ? <MilestoneEditor item={editor === "new" ? undefined : editor} initialScope={scope} today={today}
         onClose={() => setEditor(null)} /> : null}
     </>

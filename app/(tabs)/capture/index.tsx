@@ -12,9 +12,9 @@ export default function CaptureScreen() {
   const ideaCount = state.ideas.filter((idea) => idea.status !== "archived").length;
 
   return (
-    <CommandPage title="Capture">
+    <CommandPage title="Capture" keyboardDismissMode="on-drag">
       <View style={styles.capture}>
-        <QuickCaptureForm key={area ?? ""} defaultArea={area} variant="page" />
+        <QuickCaptureForm key={area ?? ""} defaultArea={area} />
       </View>
       <Link href="/(tabs)/capture/ideas" asChild>
         <Pressable style={styles.shelf} accessibilityLabel="Idea Quarantine"

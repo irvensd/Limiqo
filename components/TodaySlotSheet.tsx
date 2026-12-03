@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput } from "react-native";
 import FormModal from "@/components/FormModal";
 import TaskTimingFields, { useTaskTiming } from "@/components/TaskTimingFields";
 import TaskPlanningFields from "@/components/TaskPlanningFields";
+import { fieldStyles, SheetActions } from "@/components/fields";
 import { colors, fonts } from "@/constants/theme";
 import type { Task, TaskPlanning } from "@/lib/data";
 import { emptyPlanning } from "@/lib/task-automation";
@@ -17,6 +18,7 @@ export default function TodaySlotSheet({
 }) {
   const { state, dispatch } = useStore();
   const [title, setTitle] = useState(task.title);
+  const [missingTitle, setMissingTitle] = useState(false);
   const timing = useTaskTiming(task);
   const [planning, setPlanning] = useState<TaskPlanning>(task.automation ?? emptyPlanning);
 
@@ -24,7 +26,10 @@ export default function TodaySlotSheet({
   const empty = waiting.length === 0;
 
   async function save() {
-    if (!title.trim()) return;
+    if (!title.trim()) {
+      setMissingTitle(true);
+      return;
+    }
     const taskTiming = timing.read();
     if (!taskTiming || !await dispatch({ type: "edit-today-task", id: task.id, title, timing: taskTiming, planning })) return;
     onClose();
@@ -41,22 +46,16 @@ export default function TodaySlotSheet({
       <TextInput
         accessibilityLabel="The step"
         value={title}
-        onChangeText={setTitle}
+        onChangeText={(value) => { setTitle(value); setMissingTitle(false); }}
         placeholder="What is the next move?"
         placeholderTextColor={colors.mutedForeground}
         style={styles.input}
       />
+      {missingTitle ? <Text accessibilityRole="alert" style={fieldStyles.hint}>Enter a task title before saving.</Text> : null}
       <TaskTimingFields {...timing.fields} />
       <TaskPlanningFields planning={planning} onChange={setPlanning}
         hasSchedule={Boolean(task.scheduledFor)} hasDeadline={Boolean(timing.fields.draft.dueDate.trim())} />
-      <View style={styles.editActions}>
-        <Pressable onPress={onClose}>
-          <Text style={styles.quiet}>Cancel</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" onPress={save} style={styles.save}>
-          <Text style={styles.saveText}>Save</Text>
-        </Pressable>
-      </View>
+      <SheetActions confirmLabel="Save" onCancel={onClose} onConfirm={save} />
 
       {!task.done ? (
         <>
@@ -105,24 +104,6 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     fontSize: 14,
     fontFamily: fonts.regular,
-  },
-  editActions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: 16,
-    marginTop: 16,
-  },
-  save: {
-    backgroundColor: colors.primary,
-    borderRadius: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  saveText: {
-    color: colors.primaryForeground,
-    fontFamily: fonts.medium,
-    fontSize: 14,
   },
   quiet: {
     color: colors.mutedForeground,

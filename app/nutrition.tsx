@@ -3,9 +3,8 @@ import { Redirect } from "expo-router";
 import { CaretLeft, CaretRight, PencilSimple } from "phosphor-react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
-import CommandPage from "@/components/CommandPage";
+import LifeToolPage from "@/components/LifeToolPage";
 import FilterChoices from "@/components/FilterChoices";
-import PrimaryButton from "@/components/PrimaryButton";
 import { SectionLabel } from "@/components/Type";
 import { MealEditor, NutritionTargetsEditor } from "@/components/nutrition/NutritionEditors";
 import { colors, fonts } from "@/constants/theme";
@@ -38,7 +37,17 @@ export default function NutritionScreen() {
 
   return (
     <>
-      <CommandPage title="Nutrition" kicker="Life" parent="/(tabs)/life">
+      <LifeToolPage title="Nutrition"
+        action={{ label: "Add meal", onPress: () => setMealEditor("new") }}
+        attention={section === "plan" ? {
+          title: "Meals for " + shortDate(day),
+          detail: selectedMeals.length ? `${selectedMeals.length} ${selectedMeals.length === 1 ? "meal" : "meals"} planned for this day.`
+            : "Choose a meal to plan for this day.",
+        } : {
+          title: "Groceries for this week",
+          detail: grocery.length ? `${grocery.filter(({ key }) => !checked.has(key)).length} of ${grocery.length} items left to pick up.`
+            : "Add ingredients to your meals to build the grocery list.",
+        }}>
         <View style={styles.list}>
           <FilterChoices label="Nutrition sections" choices={sections} value={section} onChange={setSection} />
           <View style={styles.week}>
@@ -90,7 +99,6 @@ export default function NutritionScreen() {
               </View>
               <View style={styles.row}>
                 <Text accessibilityRole="header" style={styles.heading}>{formatCalendarDay(day, { weekday: "long", month: "short", day: "numeric" })}</Text>
-                <PrimaryButton label="Add meal" onPress={() => setMealEditor("new")} />
               </View>
               {!selectedMeals.length ? <Text style={styles.detail}>No meals planned for this day.</Text> : null}
               {mealSlots.map(({ value, title }) => {
@@ -137,7 +145,7 @@ export default function NutritionScreen() {
             </>
           )}
         </View>
-      </CommandPage>
+      </LifeToolPage>
       {targetsOpen ? <NutritionTargetsEditor onClose={() => setTargetsOpen(false)} /> : null}
       {mealEditor ? <MealEditor meal={mealEditor === "new" ? undefined : mealEditor} day={day}
         onClose={() => setMealEditor(null)} onSave={(date) => { setDay(date); setMealEditor(null); }} /> : null}

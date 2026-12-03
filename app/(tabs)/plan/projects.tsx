@@ -10,7 +10,8 @@ import PrimaryButton from "@/components/PrimaryButton";
 import ProgressBar from "@/components/ProgressBar";
 import ScreenHead from "@/components/ScreenHead";
 import { Subtitle, Title } from "@/components/Type";
-import { colors, floatingTab, fonts } from "@/constants/theme";
+import useFloatingTabMetrics from "@/components/useFloatingTabMetrics";
+import { colors, fonts } from "@/constants/theme";
 import { pad } from "@/lib/helpers";
 import { linkedCounts } from "@/lib/progress";
 import { useStore } from "@/lib/store";
@@ -25,6 +26,7 @@ function matches(project: Project, tab: (typeof tabs)[number]) {
 }
 
 export default function ProjectsScreen() {
+  const { clearance } = useFloatingTabMetrics();
   const { state, dispatch } = useStore();
   const { openProject, say } = useUI();
   const { area: requestedArea } = useLocalSearchParams<{ area?: string }>();
@@ -40,7 +42,7 @@ export default function ProjectsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: clearance }]}>
         <ScreenHead kicker="Plan" parent={{ pathname: "/(tabs)/plan", params: area ? { area } : undefined }} />
         <Title>{area ? `Projects · ${area}` : "Projects"}</Title>
         <Subtitle>Create as many as you hold. The three that matter are the ones you put on Today.</Subtitle>
@@ -134,7 +136,7 @@ export default function ProjectsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.background },
-  content: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: floatingTab.clearance },
+  content: { paddingHorizontal: 24, paddingTop: 20 },
   tabs: {
     marginTop: 28,
     borderBottomWidth: StyleSheet.hairlineWidth,

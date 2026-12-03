@@ -22,7 +22,6 @@ export default function SettingsButton() {
           params: { from: fromLabel(segments) },
         })
       }
-      hitSlop={12}
       accessibilityRole="button"
       accessibilityLabel="Settings"
       style={styles.button}
@@ -34,8 +33,8 @@ export default function SettingsButton() {
 
 const styles = StyleSheet.create({
   button: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },

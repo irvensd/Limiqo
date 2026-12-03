@@ -3,14 +3,13 @@ import { Link, Redirect } from "expo-router";
 import { ArrowUpRight, PencilSimple } from "phosphor-react-native";
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import ActionChip from "@/components/ActionChip";
-import CommandPage from "@/components/CommandPage";
+import LifeToolPage from "@/components/LifeToolPage";
 import FilterChoices from "@/components/FilterChoices";
 import FormModal from "@/components/FormModal";
-import PrimaryButton from "@/components/PrimaryButton";
 import ScheduleTaskSheet from "@/components/ScheduleTaskSheet";
 import { fieldStyles, SheetActions } from "@/components/fields";
 import { colors, fonts } from "@/constants/theme";
-import { applicationStages, jobEventTitle, readJobApplication, type ApplicationStage, type JobApplication, type JobEvent } from "@/lib/career";
+import { applicationStages, nextCareerEvent, jobEventTitle, readJobApplication, type ApplicationStage, type JobApplication, type JobEvent } from "@/lib/career";
 import type { Task } from "@/lib/data";
 import { localDateKey, uid } from "@/lib/helpers";
 import type { Action } from "@/lib/planner";
@@ -34,6 +33,7 @@ export default function JobApplicationsScreen() {
   const area = state.areas.find((name) => name.toLowerCase() === "career") ?? "Career";
   const selected = schedule ? schedule.draft ?? tasks.get(schedule.event.taskId) : undefined;
   const today = localDateKey(now);
+  const nextEvent = nextCareerEvent(jobApplications, tasks, now);
 
   function scheduleEvent(application: JobApplication, kind: JobEvent["kind"]) {
     const taskId = uid("t");
@@ -46,9 +46,15 @@ export default function JobApplicationsScreen() {
 
   return (
     <>
-      <CommandPage title="Job applications" kicker="Career" parent="/career">
+      <LifeToolPage title="Job applications" kicker="Career" parent="/career"
+        action={{ label: "Add application", onPress: () => setEditor("new") }}
+        attention={nextEvent ? {
+          title: nextEvent.overdue ? "Overdue follow-up" : nextEvent.kind === "interview" ? "Next interview" : "Next follow-up",
+          detail: nextEvent.application.company + " · "
+            + formatCalendarDay(nextEvent.scheduledFor.slice(0, 10), { month: "short", day: "numeric" })
+            + " at " + formatScheduleTime(nextEvent.scheduledFor),
+        } : { title: "Upcoming conversations", detail: "No interviews or follow-ups scheduled." }}>
         <View style={styles.list}>
-          <PrimaryButton label="Add application" onPress={() => setEditor("new")} />
           {!jobApplications.length ? (
             <Text style={styles.detail}>Add a role you’re interested in, then track your progress and schedule the next conversation.</Text>
           ) : null}
@@ -106,7 +112,7 @@ export default function JobApplicationsScreen() {
             </View>
           ))}
         </View>
-      </CommandPage>
+      </LifeToolPage>
       {editor ? <ApplicationEditor application={editor === "new" ? undefined : editor} dispatch={dispatch} onClose={() => setEditor(null)} /> : null}
       {schedule && selected ? (
         <ScheduleTaskSheet task={selected} day={today} available={[]} onClose={() => setSchedule(null)} onSave={() => setSchedule(null)}

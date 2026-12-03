@@ -17,7 +17,7 @@ export default function BackLink({
     <Pressable accessibilityRole="button" onPress={() => {
       if (fallback && !router.canGoBack()) router.replace(fallback);
       else router.back();
-    }} style={[styles.back, style]} hitSlop={12}>
+    }} style={[styles.back, style]}>
       <ArrowLeft size={14} color={colors.mutedForeground} />
       <Text style={styles.label}>{label}</Text>
     </Pressable>
@@ -26,12 +26,16 @@ export default function BackLink({
 
 const styles = StyleSheet.create({
   back: {
+    minHeight: 44,
+    minWidth: 44,
+    flexShrink: 1,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
     marginBottom: 28,
   },
   label: {
+    flexShrink: 1,
     color: colors.mutedForeground,
     fontSize: 12,
     fontFamily: fonts.regular,
